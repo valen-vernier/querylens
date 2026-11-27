@@ -1,0 +1,106 @@
+# AGENTS.md
+
+QueryLens: plataforma de análisis de datos con NL→SQL sobre PostgreSQL.
+
+## Estado
+
+- Fase 1 (scaffolding, Docker Compose, config, Alembic y modelos): completada.
+- Fases 2-9: pendientes. No avanzar a la siguiente fase sin tests y linters en verde.
+
+## Convenciones
+
+- Idioma de documentación y mensajes de commit: español para docs; `Conventional Commits` en inglés (`feat:`, `fix:`, `test:`, `docs:`, `chore:`).
+- Python 3.12, type hints completos en código público, docstrings en funciones y clases públicas. Sin `Any` salvo límites inevitables de librerías; justificarlo si aparece.
+- mypy strict en `app/core`, `app/db` y `app/modules/*/service.py|repository.py`.
+- Pydantic v2 + pydantic-settings. Configuración solo desde variables de entorno / `.env`; nunca secretos en el repo.
+- SQLModel/SQLAlchemy 2.0 async. Esquemas: `app` (interno) y `demo` (consultable). Nunca `create_all`; Alembic es la única fuente de DDL.
+- Capas por módulo: `router → service → repository`; transacciones mediante `UnitOfWork`. Los repositorios no hacen commit.
+- Proveedores LLM: `Protocol` `LLMProvider`, implementaciones `AnthropicProvider` y `MockProvider`; selección por `LLM_PROVIDER` (default `mock`).
+- errores HTTP unificados: `{"error": {"code": "...", "message": "...", "details": {...}}}`.
+- TypeScript estricto (`strict: true`), sin `any`; usar `unknown` y estrechar tipos. Componentes funcionales y hooks.
+- Tailwind CSS v4 con plugin de Vite; dark mode por clase.
+- No inventar APIs: verificar versiones/documentación antes de incorporar dependencias.
+
+## Estructura
+
+```text
+querylens/
+├── backend/
+│   ├── app/{core,db,modules,ws}
+│   ├── migrations/{env.py,script.py.mako,versions/}
+│   ├── seeds/
+│   └── tests/{unit,integration,e2e}
+├── frontend/src/{app,features,shared,types}
+├── docs/
+├── docker-compose.yml
+└── .github/workflows/ci.yml
+```
+
+## Decisiones de arquitectura (Fase 1)
+
+- Un único engine asíncrono `postgresql+psycopg://`; Alembic usa el mismo `DATABASE_URL` desde settings, no desde `alembic.ini`.
+- Modelos internos en esquema `app` con UUID v4 generado en Python; nombres de constraints con convención determinista para poder hacer `downgrade`.
+- `roles` es tabla con relación N:M a `users` (`user_roles`) para soportar viewer/analyst/admin sin migration al cambiar permisos.
+- Estados y tipos enumerados se guardan como `VARCHAR` + `CHECK` para evitar tipos ENUM nativos y simplificar evolución.
+- Columnas JSONB tipadas como `dict[str, object]` en límites de persistencia; se validan en esquemas Pydantic antes de entrar al dominio.
+- `UnitOfWork` expone `commit()`, `rollback()` y `flush()` sobre `AsyncSession`; inyectar siempre por dependencia de FastAPI.
+- Node 20.20.2: se fijan React Router 7.x, Vitest 4.1.x y jsdom 27.x por compatibilidad de `engines` (React Router 8 y Vitest 5 exigen Node 22+). Vite resuelve 8.4.0 desde el rango `^8.3.8`.
+- Las relaciones N:M de SQLModel se declaran con `list["User"]` y sin `from __future__ import annotations`; `Mapped[...]` no es parte de la API pública de SQLModel y rompe la resolución de `Relationship`.
+
+## Versiones verificadas (2026-11-27)
+
+Python: FastAPI 0.165.0, SQLModel 0.0.50, SQLAlchemy 2.0.58, Alembic 1.20.1, Pydantic 2.14.4,
+pydantic-settings 2.16.3, sqlglot 30.35.0, psycopg 3.3.9, PyJWT 2.15.1, passlib 1.9.5,
+bcrypt 5.0.0, pytest 9.2.0, pytest-asyncio 1.5.0, httpx 0.29.0, testcontainers 4.15.0,
+Ruff 0.17.6, mypy 2.4.1, pre-commit 4.7.0.
+
+Frontend: React 19.3.1, React Router 7.18.7, Vite 8.4.0, TypeScript 5.9.3, Tailwind 4.3.5,
+ TanStack Query 5.107.1, Recharts 3.11.2, CodeMirror 6.10.0, Vitest 4.1.12, ESLint 10.16.0,
+ Prettier 3.10.1, jsdom 27.4.0.
+
+## Comandos
+
+Raiz:
+
+```bash
+docker compose up --build
+docker compose down -v
+```
+
+Backend (desde `backend/`):
+
+```bash
+python -m uv venv --python 3.12 .venv
+python -m uv pip install --python .venv\Scripts\python.exe -e ".[dev]"   # Windows; el venv no incluye pip
+.venv\Scripts\alembic upgrade head
+.venv\Scripts\uvicorn app.main:app --reload
+.venv\Scripts\python -m pytest
+.venv\Scripts\python -m pytest --cov=app --cov-report=term-missing
+.venv\Scripts\python -m ruff check .
+.venv\Scripts\python -m ruff format --check .
+.venv\Scripts\python -m mypy app
+```
+
+Frontend (desde `frontend/`):
+
+```bash
+npm install
+npm run dev
+npm run test
+npm run lint
+npm run typecheck
+npm run build
+npm run format:check
+```
+
+## Verificación Fase 1
+
+- Backend: `23 passed, 1 skipped`; `ruff check`, `ruff format --check` y `mypy app` en verde.
+- Alembic: `upgrade head --sql` genera el DDL de `app` sin conexión a base de datos.
+- Frontend: `lint`, `typecheck`, `test`, `build` y `format:check` en verde.
+
+## Entorno local verificado
+
+- Docker CLI 29.5.3 instalado, pero el daemon no está disponible (`npipe:////./pipe/dockerDesktopLinuxEngine`). Los tests de integración con testcontainers quedan configurados y se ejecutan cuando el daemon esté activo.
+- Git 2.56.1 instalado vía winget; binario en `C:\Facultad\Git\cmd\git.exe`.
+- Python del sistema es 3.11.9; el proyecto exige 3.12 y se valida con intérprete 3.12 instalado localmente.
