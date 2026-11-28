@@ -180,4 +180,4 @@ npm run build
 - Fase 4: guardián AST con 57 payloads maliciosos y 23 consultas válidas, ejecución solo lectura con EXPLAIN opcional, sugerencia de gráfico y endpoint `/api/v1/sql/execute`.
 - Fase 5: historial personal, consultas guardadas con ejecución segura, dashboards/widgets con RBAC y canal WebSocket `/ws/ask` con progreso.
 - Verificación local: 209 tests backend pasados y 3 omitidos sin Docker (cobertura 87%); 6 tests frontend pasados; linters, typecheck y build en verde.
-- Nota: los cambios de Fase 2 permanecen locales hasta que el usuario autorice subirlos a GitHub.
+- Nota: las fases 1-5 están sincronizadas con `origin/main` en `https://github.com/valen-vernier/querylens.git`.
