@@ -2,7 +2,7 @@
 
 Plataforma de análisis de datos que convierte preguntas en lenguaje natural en SQL validado y ejecutado sobre PostgreSQL.
 
-Estado actual: **Fase 3 completada en local** (auth/RBAC, NL→SQL básico, esquema `demo` con seed reproducible, catálogo de esquema y rol `analyst_ro`). La hoja de ruta y las convenciones están en [`AGENTS.md`](AGENTS.md).
+Estado actual: **Fase 4 completada en local** (auth/RBAC, NL→SQL, esquema `demo` con seed reproducible, catálogo, guardián AST, EXPLAIN y sugerencia de gráfico). La hoja de ruta y las convenciones están en [`AGENTS.md`](AGENTS.md).
 
 ## Stack
 
@@ -75,6 +75,8 @@ Copiar `.env.example` a `.env` y ajustar antes de usar el proyecto.
 | `LLM_PROVIDER` | Proveedor de lenguaje; `mock` por defecto. |
 | `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL` | Clave y modelo del proveedor Anthropic cuando `LLM_PROVIDER=anthropic`. |
 | `CORS_ORIGINS` | Orígenes permitidos por la API. |
+| `STATEMENT_TIMEOUT_SECONDS`, `DEFAULT_QUERY_LIMIT`, `MAX_QUERY_LIMIT` | Límites de ejecución y paginación de consultas. |
+| `SEED_ORDERS`, `SEED_RANDOM_SEED` | Tamaño y semilla del dataset reproducible. |
 | `VITE_API_URL` | URL de la API incrustada en el build del frontend. |
 
 Nunca commitear `.env` ni claves reales.
@@ -115,6 +117,21 @@ El proyecto usa Alembic como única fuente de DDL; no se usa `SQLModel.metadata.
 
 El frontend expone `/login` y `/ask`, guarda los tokens en `localStorage` y muestra la SQL generada junto con la tabla de resultados.
 
+## Fase 4: ejecución segura y visualización
+
+- `POST /ask` valida la SQL generada con el guardián AST y devuelve la tabla de resultados junto con la sugerencia de gráfico (`line`, `bar`, `metric`, `pie` o `table`).
+- `POST /api/v1/sql/execute` acepta SQL manual de `analyst`/`admin` con los mismos límites y validación; el campo `explain` solicita `EXPLAIN (ANALYZE, BUFFERS)`.
+- Toda consulta se ejecuta con el rol `analyst_ro`, `search_path=demo,pg_catalog`, timeout y transacción de solo lectura.
+
+Ejemplo de SQL manual:
+
+```bash
+curl -X POST http://localhost:8000/api/v1/sql/execute \
+  -H "Authorization: Bearer <access_token>" \
+  -H "Content-Type: application/json" \
+  -d '{"sql": "SELECT status, count(*) AS total FROM demo.orders GROUP BY status", "explain": false}'
+```
+
 ## Calidad y tests
 
 Backend, desde `backend/`:
@@ -145,5 +162,6 @@ npm run build
 - Fase 2: autenticación JWT con refresh, roles `viewer`/`analyst`/`admin`, módulo `users`, proveedores `mock` y Anthropic, validación AST de SQL, ejecución solo lectura, historial/auditoría y endpoints `/auth/*`, `/users`, `/ask`.
 - Frontend: navegación protegida, login, consulta en lenguaje natural y visualización de resultados.
 - Fase 3: esquema `demo` con siete tablas, `v_sales_daily`, `mv_top_products`, índices compuestos, seed determinista con Faker, rol `analyst_ro` y endpoints `/api/v1/schema/*`.
-- Verificación local: 89 tests backend pasados y 3 omitidos sin Docker; 6 tests frontend pasados; linters, typecheck y build en verde.
+- Fase 4: guardián AST con 57 payloads maliciosos y 23 consultas válidas, ejecución solo lectura con EXPLAIN opcional, sugerencia de gráfico y endpoint `/api/v1/sql/execute`.
+- Verificación local: 183 tests backend pasados y 3 omitidos sin Docker (cobertura 92%); 6 tests frontend pasados; linters, typecheck y build en verde.
 - Nota: los cambios de Fase 2 permanecen locales hasta que el usuario autorice subirlos a GitHub.

@@ -7,7 +7,8 @@ QueryLens: plataforma de análisis de datos con NL→SQL sobre PostgreSQL.
 - Fase 1 (scaffolding, Docker Compose, config, Alembic y modelos): completada y verificada.
 - Fase 2 (auth con refresh, users, RBAC, proveedores LLM, validación y ejecución SQL, `/ask` y frontend mínimo): completada y verificada.
 - Fase 3 (esquema `demo`, seed reproducible, `schema_catalog` y rol `analyst_ro`): completada y verificada contra PostgreSQL local.
-- Fases 4-9: pendientes. No hacer `git push` sin autorización explícita del usuario.
+- Fase 4 (`sql_guard`, ejecución segura con EXPLAIN y gráficos, SQL manual): completada y verificada.
+- Fases 5-9: pendientes. No hacer `git push` sin autorización explícita del usuario.
 - No avanzar a la siguiente fase sin tests y linters en verde.
 
 ## Convenciones
@@ -73,6 +74,15 @@ querylens/
 - En Windows, psycopg 3 asíncrono exige `SelectorEventLoop`; `app.core.event_loop.use_selector_event_loop()` se invoca en Alembic, seed y `tests/conftest.py`. Uvicorn ya configura este loop por sí mismo.
 - `schema_catalog` consulta `pg_catalog`/`information_schema` con parámetros ligados; los nombres de tabla se validan con `^[A-Za-z_][A-Za-z0-9_]*$` antes de construir filtros dinámicos.
 - Los endpoints del catálogo viven bajo `/api/v1/schema` y son accesibles para `viewer`, `analyst` y `admin`.
+
+## Decisiones de arquitectura (Fase 4)
+
+- `app.modules.sql_guard.validator` es el guardián AST canónico: una sola `SELECT`, esquema `demo`, lista blanca de tablas, CTE permitidas salvo recursivas, sin funciones peligrosas, sin `INTO`/bloqueos/catálogos del sistema y con `LIMIT` literal obligatorio.
+- La batería del guardián cubre 57 payloads maliciosos y 23 consultas válidas; `app.modules.ask.validator` quedó como re-export de compatibilidad.
+- `app.modules.execution.executor` fija `SET LOCAL ROLE analyst_ro`, `search_path=demo,pg_catalog`, `statement_timeout` y `transaction_read_only` antes de ejecutar; el plan opcional se obtiene con `EXPLAIN (ANALYZE, BUFFERS)`.
+- La heurística de gráfico usa el tipo de la primera fila: temporal+número → `line`, categoría+número → `bar`, un número → `metric`, categoría → `pie`, resto → `table`; se expone en `/ask` y en `SqlExecuteResponse`.
+- `POST /api/v1/sql/execute` permite SQL manual solo a `analyst`/`admin` y pasa por el mismo guardián que el flujo NL→SQL.
+- `app.modules.ask.executor` quedó como re-export de compatibilidad; `AskResponse` incorpora `chart` y `explain` sin romper clientes anteriores.
 
 ## Versiones verificadas (2026-11-27)
 
@@ -140,6 +150,12 @@ npm run format:check
 - Seed con `--seed 42 --reset` produce el mismo MD5 de `demo.orders` en dos ejecuciones.
 - `SET ROLE analyst_ro` permite `SELECT` en `demo` y deniega `INSERT` y el acceso a `app`.
 - `schema_catalog` listó 9 relaciones, 5 columnas de `orders`, 2 claves y 3 índices contra la base real.
+
+## Verificación Fase 4 (2026-11-28)
+
+- Backend: `183 passed, 3 skipped` (integración sin Docker); cobertura `92%`; `ruff check`, `ruff format --check` y `mypy app` en verde.
+- Frontend sin cambios: `6 tests passed`; `lint`, `typecheck`, `format:check` y `build` en verde.
+- Cubierto `POST /api/v1/sql/execute` con RBAC (analyst 200, viewer 403), validación previa del servicio y heurística de gráfico.
 
 ## Entorno local verificado
 
