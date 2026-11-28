@@ -14,6 +14,7 @@ from app.db.session import dispose_engine
 from app.modules.ask.router import router as ask_router
 from app.modules.auth.router import router as auth_router
 from app.modules.schema_catalog.router import router as schema_router
+from app.modules.sql.router import router as sql_router
 from app.modules.users.router import router as users_router
 
 
@@ -38,6 +39,7 @@ app.include_router(auth_router)
 app.include_router(users_router)
 app.include_router(ask_router)
 app.include_router(schema_router, prefix="/api/v1")
+app.include_router(sql_router, prefix="/api/v1")
 
 
 @app.get("/health")
