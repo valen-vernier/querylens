@@ -2,7 +2,7 @@
 
 Plataforma de análisis de datos que convierte preguntas en lenguaje natural en SQL validado y ejecutado sobre PostgreSQL.
 
-Estado actual: **Fase 2 completada en local** (auth/RBAC, proveedores LLM, validación y ejecución SQL, endpoint `/ask` y frontend mínimo). La hoja de ruta y las convenciones están en [`AGENTS.md`](AGENTS.md).
+Estado actual: **Fase 3 completada en local** (auth/RBAC, NL→SQL básico, esquema `demo` con seed reproducible, catálogo de esquema y rol `analyst_ro`). La hoja de ruta y las convenciones están en [`AGENTS.md`](AGENTS.md).
 
 ## Stack
 
@@ -42,7 +42,11 @@ cp .env.example .env       # Windows: copy .env.example .env
 docker compose up --build
 ```
 
-Compose crea el esquema con `alembic upgrade head` antes de iniciar la API.
+Compose crea el esquema con `alembic upgrade head` antes de iniciar la API. El dataset `demo` se carga de forma explícita y reproducible:
+
+```bash
+docker compose exec backend python -m seeds.demo_seed --orders 100000 --reset
+```
 
 | Servicio | Dirección |
 | --- | --- |
@@ -140,5 +144,6 @@ npm run build
 - Fase 1: API con `/health` y errores unificados, modelos del esquema `app`, migración inicial, `UnitOfWork` y base del frontend.
 - Fase 2: autenticación JWT con refresh, roles `viewer`/`analyst`/`admin`, módulo `users`, proveedores `mock` y Anthropic, validación AST de SQL, ejecución solo lectura, historial/auditoría y endpoints `/auth/*`, `/users`, `/ask`.
 - Frontend: navegación protegida, login, consulta en lenguaje natural y visualización de resultados.
-- Verificación local: 71 tests backend pasados y 1 omitido sin Docker; 6 tests frontend pasados; linters, typecheck y build en verde.
+- Fase 3: esquema `demo` con siete tablas, `v_sales_daily`, `mv_top_products`, índices compuestos, seed determinista con Faker, rol `analyst_ro` y endpoints `/api/v1/schema/*`.
+- Verificación local: 89 tests backend pasados y 3 omitidos sin Docker; 6 tests frontend pasados; linters, typecheck y build en verde.
 - Nota: los cambios de Fase 2 permanecen locales hasta que el usuario autorice subirlos a GitHub.

@@ -6,7 +6,8 @@ QueryLens: plataforma de análisis de datos con NL→SQL sobre PostgreSQL.
 
 - Fase 1 (scaffolding, Docker Compose, config, Alembic y modelos): completada y verificada.
 - Fase 2 (auth con refresh, users, RBAC, proveedores LLM, validación y ejecución SQL, `/ask` y frontend mínimo): completada y verificada.
-- Fases 3-9: pendientes. No hacer `git push` sin autorización explícita del usuario.
+- Fase 3 (esquema `demo`, seed reproducible, `schema_catalog` y rol `analyst_ro`): completada y verificada contra PostgreSQL local.
+- Fases 4-9: pendientes. No hacer `git push` sin autorización explícita del usuario.
 - No avanzar a la siguiente fase sin tests y linters en verde.
 
 ## Convenciones
@@ -64,6 +65,15 @@ querylens/
 - El módulo `users` expone listado y cambio de roles solo para `admin` (`RoleChecker`); `/users/me` sirve a cualquier rol autenticado.
 - Las relaciones `list[Role]` de SQLModel no son compatibles con `selectinload` bajo mypy; se cargan con `session.refresh(obj, attribute_names=["roles"])`.
 
+## Decisiones de arquitectura (Fase 3)
+
+- La migración `20261128a002` crea el esquema `demo` con siete tablas, `v_sales_daily`, `mv_top_products` (índice único para `REFRESH CONCURRENTLY`) y los índices `ix_orders_customer_date`, `ix_orders_date_status`, `ix_order_items_product`, `ix_products_category`, entre otros.
+- `analyst_ro` es un rol `NOLOGIN` con `USAGE` en `demo` y `SELECT` en tablas/vistas; el usuario migrador recibe memberships para poder hacer `SET ROLE`. No tiene acceso al esquema `app`.
+- El seed usa Faker con semilla fija y fechas límite fijas (`2023-01-01` a `2026-11-28`), lotes de 2000 filas y `TRUNCATE ... RESTART IDENTITY` en `--reset`; sin fechas fijas el hash de los datos variaba entre ejecuciones.
+- En Windows, psycopg 3 asíncrono exige `SelectorEventLoop`; `app.core.event_loop.use_selector_event_loop()` se invoca en Alembic, seed y `tests/conftest.py`. Uvicorn ya configura este loop por sí mismo.
+- `schema_catalog` consulta `pg_catalog`/`information_schema` con parámetros ligados; los nombres de tabla se validan con `^[A-Za-z_][A-Za-z0-9_]*$` antes de construir filtros dinámicos.
+- Los endpoints del catálogo viven bajo `/api/v1/schema` y son accesibles para `viewer`, `analyst` y `admin`.
+
 ## Versiones verificadas (2026-11-27)
 
 Python: FastAPI 0.165.0, SQLModel 0.0.50, SQLAlchemy 2.0.58, Alembic 1.20.1, Pydantic 2.14.4,
@@ -90,6 +100,7 @@ Backend (desde `backend/`):
 python -m uv venv --python 3.12 .venv
 python -m uv pip install --python .venv\Scripts\python.exe -e ".[dev]"   # Windows; el venv no incluye pip
 .venv\Scripts\alembic upgrade head
+.venv\Scripts\python -m seeds.demo_seed --orders 100000 --reset
 .venv\Scripts\uvicorn app.main:app --reload
 .venv\Scripts\python -m pytest
 .venv\Scripts\python -m pytest --cov=app --cov-report=term-missing
@@ -121,6 +132,14 @@ npm run format:check
 - Backend: `71 passed, 1 skipped`; cobertura `89%`; `ruff check`, `ruff format --check` y `mypy app` en verde.
 - Frontend: `6 tests passed`; `lint`, `typecheck`, `test`, `build` y `format:check` en verde.
 - Endpoints cubiertos por tests HTTP: `/auth/register`, `/auth/login`, `/auth/refresh`, `/auth/me`, `/users`, `/ask`; RBAC 403 verificado para viewer.
+
+## Verificación Fase 3 (2026-11-28)
+
+- Backend: `89 passed, 3 skipped` (integración sin Docker); cobertura `89%`; `ruff`, `format` y `mypy` en verde.
+- PostgreSQL 18.3 local temporal: `alembic upgrade head` aplica ambas migraciones; seed de 200 órdenes genera 516 items, 189 productos en `mv_top_products` y 143 días en `v_sales_daily`.
+- Seed con `--seed 42 --reset` produce el mismo MD5 de `demo.orders` en dos ejecuciones.
+- `SET ROLE analyst_ro` permite `SELECT` en `demo` y deniega `INSERT` y el acceso a `app`.
+- `schema_catalog` listó 9 relaciones, 5 columnas de `orders`, 2 claves y 3 índices contra la base real.
 
 ## Entorno local verificado
 
