@@ -85,6 +85,19 @@ async def test_ask_returns_validated_result() -> None:
     assert any(isinstance(entity, AuditLog) for entity in added)
 
 
+async def test_ask_publishes_progress_states() -> None:
+    """El flujo notifica los estados del pipeline al canal de progreso."""
+    service, _, _ = build_service()
+    states: list[str] = []
+
+    async def progress(state: str) -> None:
+        states.append(state)
+
+    await service.ask(uuid4(), AskRequest(question="dame un número"), progress)
+
+    assert states == ["generating_sql", "validating", "executing", "done"]
+
+
 async def test_ask_records_invalid_sql_error() -> None:
     """Una SQL rechazada se registra como error y se vuelve a lanzar."""
     service, session, commit = build_service("DELETE FROM demo.orders")

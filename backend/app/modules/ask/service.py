@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable
 from time import perf_counter
 from uuid import UUID
 
@@ -19,6 +20,7 @@ from app.modules.ask.schemas import AskRequest, AskResponse
 from app.modules.ask.validator import validate_sql
 
 rate_limiter = InMemoryRateLimiter()
+ProgressCallback = Callable[[str], Awaitable[None]]
 
 
 class AskService:
@@ -39,7 +41,9 @@ class AskService:
         self.limiter = limiter or rate_limiter
         self.repository = AskRepository(uow.session)
 
-    async def ask(self, user_id: UUID, request: AskRequest) -> AskResponse:
+    async def ask(
+        self, user_id: UUID, request: AskRequest, progress: ProgressCallback | None = None
+    ) -> AskResponse:
         """Ejecuta el pipeline completo y persiste el resultado."""
         await self.limiter.check(user_id, self.settings.ask_rate_limit_per_minute)
         started = perf_counter()
@@ -48,6 +52,7 @@ class AskService:
 
         try:
             self.repository.update_history(history, status="generating_sql")
+            await self._notify(progress, "generating_sql")
             raw_sql = await self.llm.generate_sql(
                 request.question, f"Esquema consultable: {self.settings.demo_schema}"
             )
@@ -55,6 +60,8 @@ class AskService:
             self.repository.update_history(
                 history, status="validating", generated_sql=validated.sql
             )
+            await self._notify(progress, "validating")
+            await self._notify(progress, "executing")
             result = await self.executor.execute(validated.sql, self.settings)
             duration_ms = self._duration_ms(started)
             self.repository.update_history(
@@ -63,6 +70,7 @@ class AskService:
                 duration_ms=duration_ms,
                 finished_at=utcnow(),
             )
+            await self._notify(progress, "done")
             await self.repository.add_audit(
                 user_id=user_id,
                 resource_id=str(history.id),
@@ -84,6 +92,7 @@ class AskService:
             )
         except Exception as exc:
             error = self._to_app_error(exc)
+            await self._notify(progress, "error")
             self.repository.update_history(
                 history,
                 status="error",
@@ -104,6 +113,11 @@ class AskService:
     def _duration_ms(self, started: float) -> int:
         """Devuelve los milisegundos transcurridos desde el inicio."""
         return max(0, int((perf_counter() - started) * 1000))
+
+    async def _notify(self, progress: ProgressCallback | None, status: str) -> None:
+        """Publica un cambio de estado cuando hay un canal de progreso."""
+        if progress is not None:
+            await progress(status)
 
     def _to_app_error(self, exc: Exception) -> AppError:
         """Normaliza errores de dominio y errores inesperados."""
