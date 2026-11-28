@@ -80,6 +80,7 @@ class AskService:
                 rows=[dict(row) for row in result.rows],
                 row_count=len(result.rows),
                 duration_ms=duration_ms,
+                chart=result.chart,
             )
         except Exception as exc:
             error = self._to_app_error(exc)

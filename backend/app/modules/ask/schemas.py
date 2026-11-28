@@ -6,6 +6,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field
 
+from app.modules.execution.schemas import ChartSuggestion
+
 
 class AskRequest(BaseModel):
     """Pregunta en lenguaje natural enviada por el usuario."""
@@ -25,3 +27,5 @@ class AskResponse(BaseModel):
     rows: list[dict[str, object]]
     row_count: int
     duration_ms: int
+    chart: ChartSuggestion = Field(default_factory=lambda: ChartSuggestion(kind="table"))
+    explain: list[str] | None = None

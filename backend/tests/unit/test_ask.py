@@ -14,6 +14,7 @@ from app.modules.ask.executor import QueryResult
 from app.modules.ask.rate_limit import InMemoryRateLimiter
 from app.modules.ask.schemas import AskRequest
 from app.modules.ask.service import AskService
+from app.modules.execution.schemas import ChartSuggestion
 
 
 class FakeLLM:
@@ -34,7 +35,13 @@ class FakeExecutor:
     async def execute(self, sql: str, settings: Settings) -> QueryResult:
         """Devuelve una fila determinista."""
         del sql, settings
-        return QueryResult(columns=("answer",), rows=({"answer": 1},))
+        return QueryResult(
+            columns=("answer",),
+            rows=({"answer": 1},),
+            row_count=1,
+            duration_ms=1,
+            chart=ChartSuggestion(kind="metric", y="answer"),
+        )
 
 
 class FakeLimiter:
