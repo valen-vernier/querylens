@@ -7,6 +7,7 @@ from logging.config import fileConfig
 
 from alembic import context
 from app.core.config import get_settings
+from app.core.event_loop import use_selector_event_loop
 from app.db import base
 from sqlalchemy import pool
 from sqlalchemy.engine import Connection
@@ -61,6 +62,7 @@ async def run_async_migrations() -> None:
 
 def run_migrations_online() -> None:
     """Punto de entrada para migraciones con conexión real."""
+    use_selector_event_loop()
     asyncio.run(run_async_migrations())
 
 
