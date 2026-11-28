@@ -2,7 +2,7 @@
 
 Plataforma de análisis de datos que convierte preguntas en lenguaje natural en SQL validado y ejecutado sobre PostgreSQL.
 
-Estado actual: **Fase 4 completada en local** (auth/RBAC, NL→SQL, esquema `demo` con seed reproducible, catálogo, guardián AST, EXPLAIN y sugerencia de gráfico). La hoja de ruta y las convenciones están en [`AGENTS.md`](AGENTS.md).
+Estado actual: **Fase 5 completada en local** (auth/RBAC, NL→SQL, esquema `demo`, catálogo, guardián AST, dashboards, historial y WebSocket). La hoja de ruta y las convenciones están en [`AGENTS.md`](AGENTS.md).
 
 ## Stack
 
@@ -132,6 +132,21 @@ curl -X POST http://localhost:8000/api/v1/sql/execute \
   -d '{"sql": "SELECT status, count(*) AS total FROM demo.orders GROUP BY status", "explain": false}'
 ```
 
+## Fase 5: historial, dashboards y WebSocket
+
+- `GET /api/v1/history` y `GET /api/v1/history/{id}` consultan el historial del usuario autenticado.
+- `/api/v1/queries` permite guardar, listar, actualizar, borrar y ejecutar consultas SQL propias; la SQL se valida con el mismo guardián antes de guardarse o ejecutarse.
+- `/api/v1/dashboards` gestiona dashboards y widgets anidados. Los roles `viewer`, `analyst` y `admin` pueden leer y ejecutar widgets; solo `analyst`/`admin` pueden crear o modificar.
+- `ws://localhost:8000/ws/ask?token=<access_token>` acepta `{"question": "...", "limit": 100}` y envía mensajes de estado (`status`), resultado (`result`) y errores (`error`) con la envoltura unificada.
+
+Ejemplo de cliente WebSocket:
+
+```javascript
+const socket = new WebSocket("ws://localhost:8000/ws/ask?token=<access_token>");
+socket.onmessage = (event) => console.log(JSON.parse(event.data));
+socket.onopen = () => socket.send(JSON.stringify({ question: "ventas por estado" }));
+```
+
 ## Calidad y tests
 
 Backend, desde `backend/`:
@@ -163,5 +178,6 @@ npm run build
 - Frontend: navegación protegida, login, consulta en lenguaje natural y visualización de resultados.
 - Fase 3: esquema `demo` con siete tablas, `v_sales_daily`, `mv_top_products`, índices compuestos, seed determinista con Faker, rol `analyst_ro` y endpoints `/api/v1/schema/*`.
 - Fase 4: guardián AST con 57 payloads maliciosos y 23 consultas válidas, ejecución solo lectura con EXPLAIN opcional, sugerencia de gráfico y endpoint `/api/v1/sql/execute`.
-- Verificación local: 183 tests backend pasados y 3 omitidos sin Docker (cobertura 92%); 6 tests frontend pasados; linters, typecheck y build en verde.
+- Fase 5: historial personal, consultas guardadas con ejecución segura, dashboards/widgets con RBAC y canal WebSocket `/ws/ask` con progreso.
+- Verificación local: 209 tests backend pasados y 3 omitidos sin Docker (cobertura 87%); 6 tests frontend pasados; linters, typecheck y build en verde.
 - Nota: los cambios de Fase 2 permanecen locales hasta que el usuario autorice subirlos a GitHub.

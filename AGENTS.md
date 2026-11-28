@@ -8,7 +8,8 @@ QueryLens: plataforma de análisis de datos con NL→SQL sobre PostgreSQL.
 - Fase 2 (auth con refresh, users, RBAC, proveedores LLM, validación y ejecución SQL, `/ask` y frontend mínimo): completada y verificada.
 - Fase 3 (esquema `demo`, seed reproducible, `schema_catalog` y rol `analyst_ro`): completada y verificada contra PostgreSQL local.
 - Fase 4 (`sql_guard`, ejecución segura con EXPLAIN y gráficos, SQL manual): completada y verificada.
-- Fases 5-9: pendientes. No hacer `git push` sin autorización explícita del usuario.
+- Fase 5 (historial, consultas guardadas, dashboards/widgets y WebSocket `/ws/ask`): completada y verificada.
+- Fases 6-9: pendientes. No hacer `git push` sin autorización explícita del usuario.
 - No avanzar a la siguiente fase sin tests y linters en verde.
 
 ## Convenciones
@@ -84,6 +85,15 @@ querylens/
 - `POST /api/v1/sql/execute` permite SQL manual solo a `analyst`/`admin` y pasa por el mismo guardián que el flujo NL→SQL.
 - `app.modules.ask.executor` quedó como re-export de compatibilidad; `AskResponse` incorpora `chart` y `explain` sin romper clientes anteriores.
 
+## Decisiones de arquitectura (Fase 5)
+
+- `app.modules.history` expone `/api/v1/history` y `/api/v1/queries`; todas las consultas se filtran por `user_id` y una consulta guardada solo puede ejecutarse pasando de nuevo por el guardián AST.
+- Los nombres de consultas guardadas son únicos por usuario; crear, borrar y ejecutar registra eventos en `app.audit_log`.
+- `app.modules.dashboards` expone `/api/v1/dashboards` con widgets anidados; lectura para `viewer`/`analyst`/`admin` y escritura solo para `analyst`/`admin`.
+- La SQL de un widget se valida al crear, actualizar y ejecutar; la propiedad del dashboard se comprueba antes de cualquier operación sobre sus widgets.
+- `AskService.ask(..., progress=...)` acepta un `ProgressCallback` opcional sin romper el endpoint HTTP; emite `generating_sql`, `validating`, `executing`, `done` y `error`.
+- `/ws/ask` acepta el token por query string (`?token=`) o por `Authorization: Bearer`, envía mensajes `status`, `result` y `error` con la envoltura de error unificada, y usa su propia sesión de base de datos.
+
 ## Versiones verificadas (2026-11-27)
 
 Python: FastAPI 0.165.0, SQLModel 0.0.50, SQLAlchemy 2.0.58, Alembic 1.20.1, Pydantic 2.14.4,
@@ -156,6 +166,12 @@ npm run format:check
 - Backend: `183 passed, 3 skipped` (integración sin Docker); cobertura `92%`; `ruff check`, `ruff format --check` y `mypy app` en verde.
 - Frontend sin cambios: `6 tests passed`; `lint`, `typecheck`, `format:check` y `build` en verde.
 - Cubierto `POST /api/v1/sql/execute` con RBAC (analyst 200, viewer 403), validación previa del servicio y heurística de gráfico.
+
+## Verificación Fase 5 (2026-11-28)
+
+- Backend: `209 passed, 3 skipped` (integración sin Docker); cobertura `87%`; `ruff check`, `ruff format --check` y `mypy app` en verde.
+- Frontend sin cambios: `6 tests passed`; `lint`, `typecheck`, `format:check` y `build` en verde.
+- Cubiertos historial y consultas guardadas (RBAC viewer, 404 unificado), dashboards (viewer lee/ejecuta, analyst escribe) y WebSocket (estados, resultado y errores).
 
 ## Entorno local verificado
 
