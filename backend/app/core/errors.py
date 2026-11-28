@@ -5,8 +5,11 @@ from __future__ import annotations
 from enum import StrEnum
 
 from fastapi import FastAPI, Request, status
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 
 class ErrorCode(StrEnum):
@@ -64,6 +67,52 @@ async def app_error_handler(_request: Request, exc: Exception) -> JSONResponse:
     return JSONResponse(status_code=exc.status_code, content=payload.model_dump(mode="json"))
 
 
+async def request_validation_error_handler(_request: Request, exc: Exception) -> JSONResponse:
+    """Convierte errores de validación de FastAPI a la envoltura única."""
+    if not isinstance(exc, RequestValidationError):
+        raise exc
+    payload = ErrorEnvelope(
+        error=ErrorBody(
+            code=ErrorCode.VALIDATION_ERROR,
+            message="La solicitud contiene datos inválidos",
+            details={"errors": jsonable_encoder(exc.errors())},
+        )
+    )
+    return JSONResponse(
+        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+        content=payload.model_dump(mode="json"),
+    )
+
+
+async def http_exception_handler(_request: Request, exc: Exception) -> JSONResponse:
+    """Convierte excepciones HTTP de Starlette a la envoltura única."""
+    if not isinstance(exc, StarletteHTTPException):
+        raise exc
+    code = _http_error_code(exc.status_code)
+    payload = ErrorEnvelope(
+        error=ErrorBody(
+            code=code,
+            message=str(exc.detail),
+            details={"path": _request.url.path},
+        )
+    )
+    return JSONResponse(status_code=exc.status_code, content=payload.model_dump(mode="json"))
+
+
+def _http_error_code(status_code: int) -> ErrorCode:
+    """Mapea códigos HTTP a códigos de error estables."""
+    mapping = {
+        status.HTTP_401_UNAUTHORIZED: ErrorCode.AUTHENTICATION_ERROR,
+        status.HTTP_403_FORBIDDEN: ErrorCode.AUTHORIZATION_ERROR,
+        status.HTTP_404_NOT_FOUND: ErrorCode.NOT_FOUND,
+        status.HTTP_409_CONFLICT: ErrorCode.CONFLICT,
+        status.HTTP_429_TOO_MANY_REQUESTS: ErrorCode.RATE_LIMITED,
+    }
+    return mapping.get(status_code, ErrorCode.INTERNAL_ERROR)
+
+
 def register_exception_handlers(app: FastAPI) -> None:
     """Registra los handlers de error sobre una aplicación FastAPI."""
     app.add_exception_handler(AppError, app_error_handler)
+    app.add_exception_handler(RequestValidationError, request_validation_error_handler)
+    app.add_exception_handler(StarletteHTTPException, http_exception_handler)

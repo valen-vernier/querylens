@@ -4,8 +4,10 @@ QueryLens: plataforma de análisis de datos con NL→SQL sobre PostgreSQL.
 
 ## Estado
 
-- Fase 1 (scaffolding, Docker Compose, config, Alembic y modelos): completada.
-- Fases 2-9: pendientes. No avanzar a la siguiente fase sin tests y linters en verde.
+- Fase 1 (scaffolding, Docker Compose, config, Alembic y modelos): completada y verificada.
+- Fase 2 (auth con refresh, users, RBAC, proveedores LLM, validación y ejecución SQL, `/ask` y frontend mínimo): completada y verificada.
+- Fases 3-9: pendientes. No hacer `git push` sin autorización explícita del usuario.
+- No avanzar a la siguiente fase sin tests y linters en verde.
 
 ## Convenciones
 
@@ -46,6 +48,21 @@ querylens/
 - `UnitOfWork` expone `commit()`, `rollback()` y `flush()` sobre `AsyncSession`; inyectar siempre por dependencia de FastAPI.
 - Node 20.20.2: se fijan React Router 7.x, Vitest 4.1.x y jsdom 27.x por compatibilidad de `engines` (React Router 8 y Vitest 5 exigen Node 22+). Vite resuelve 8.4.0 desde el rango `^8.3.8`.
 - Las relaciones N:M de SQLModel se declaran con `list["User"]` y sin `from __future__ import annotations`; `Mapped[...]` no es parte de la API pública de SQLModel y rompe la resolución de `Relationship`.
+
+## Decisiones de arquitectura (Fase 2)
+
+- `auth` usa JWT HS256 con `sub`, `roles`, `type` y `exp`; contraseñas con passlib/bcrypt; registro crea los roles internos `viewer`, `analyst` y `admin`.
+- Las dependencias FastAPI usan `Annotated` para evitar valores por defecto `Depends(...)` y mantener Ruff B008 en verde.
+- Los repositorios consultan con `sqlmodel.col` para que mypy entienda las comparaciones de atributos tipados como valores Python.
+- `validate_sql` usa sqlglot: una sola sentencia `SELECT`, solo esquema `demo`, sin `INTO`, sin bloqueos, sin funciones peligrosas y con `LIMIT` obligatorio.
+- El executor fija `search_path=demo`, `statement_timeout`, `transaction_read_only` y devuelve columnas desde `result.keys()`.
+- Historial y auditoría se registran en el esquema `app`; la transacción se confirma solo al terminar el flujo, incluso cuando la validación falla.
+- La limitación de frecuencia es en memoria por usuario para la Fase 2; sustituir por una implementación distribuida si se escala el backend.
+- Anthropic usa `POST /v1/messages` con `anthropic-version: 2023-06-01`; modelo por defecto `claude-sonnet-5-5`.
+- El frontend usa alias `@` en TypeScript y Vite, guarda tokens en `localStorage` y envía `Authorization: Bearer ...` en las peticiones.
+- `POST /auth/refresh` valida el token de refresco y reemit tokens leyendo los roles vigentes de la base; `RoleAssignment` restringe los roles a `viewer`/`analyst`/`admin` sin duplicados.
+- El módulo `users` expone listado y cambio de roles solo para `admin` (`RoleChecker`); `/users/me` sirve a cualquier rol autenticado.
+- Las relaciones `list[Role]` de SQLModel no son compatibles con `selectinload` bajo mypy; se cargan con `session.refresh(obj, attribute_names=["roles"])`.
 
 ## Versiones verificadas (2026-11-27)
 
@@ -98,6 +115,12 @@ npm run format:check
 - Backend: `23 passed, 1 skipped`; `ruff check`, `ruff format --check` y `mypy app` en verde.
 - Alembic: `upgrade head --sql` genera el DDL de `app` sin conexión a base de datos.
 - Frontend: `lint`, `typecheck`, `test`, `build` y `format:check` en verde.
+
+## Verificación Fase 2 (auditoría 2026-11-28)
+
+- Backend: `71 passed, 1 skipped`; cobertura `89%`; `ruff check`, `ruff format --check` y `mypy app` en verde.
+- Frontend: `6 tests passed`; `lint`, `typecheck`, `test`, `build` y `format:check` en verde.
+- Endpoints cubiertos por tests HTTP: `/auth/register`, `/auth/login`, `/auth/refresh`, `/auth/me`, `/users`, `/ask`; RBAC 403 verificado para viewer.
 
 ## Entorno local verificado
 

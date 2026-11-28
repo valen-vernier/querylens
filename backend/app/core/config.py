@@ -35,7 +35,7 @@ class Settings(BaseSettings):
 
     llm_provider: Literal["mock", "anthropic"] = "mock"
     anthropic_api_key: SecretStr | None = None
-    anthropic_model: str = "claude-sonnet-4-5"
+    anthropic_model: str = "claude-sonnet-5-5"
 
     default_query_limit: int = Field(default=100, gt=0, le=1000)
     max_query_limit: int = Field(default=1000, gt=0)
