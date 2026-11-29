@@ -3,11 +3,7 @@ import { SqlEditor } from "@/shared/components/SqlEditor";
 import { apiFetch, deleteVoid, patchJson, postJson } from "@/shared/api";
 import { describeError } from "@/shared/errors";
 import { queryKeys } from "@/shared/queryKeys";
-import type {
-  SavedQueryList,
-  SavedQueryRead,
-  SqlExecuteResponse,
-} from "@/types/api";
+import type { SavedQueryList, SavedQueryRead, SqlExecuteResponse } from "@/types/api";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { FormEvent, ReactElement } from "react";
 import { useState } from "react";
@@ -167,7 +163,11 @@ export function SavedQueriesPage(): ReactElement {
                   )}
                 </div>
                 <div className="flex gap-2">
-                  <button className="rounded border px-3 py-1" type="button" onClick={() => startEditing(saved)}>
+                  <button
+                    className="rounded border px-3 py-1"
+                    type="button"
+                    onClick={() => startEditing(saved)}
+                  >
                     Editar
                   </button>
                   <button
