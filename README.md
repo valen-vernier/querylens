@@ -2,7 +2,7 @@
 
 Plataforma de análisis de datos que convierte preguntas en lenguaje natural en SQL validado y ejecutado sobre PostgreSQL.
 
-Estado actual: **Fase 5 completada en local** (auth/RBAC, NL→SQL, esquema `demo`, catálogo, guardián AST, dashboards, historial y WebSocket). La hoja de ruta y las convenciones están en [`AGENTS.md`](AGENTS.md).
+Estado actual: **Fase 6 completada en local** (frontend completo: historial, consultas guardadas, SQL manual, gráficos, dashboards y WebSocket). La hoja de ruta y las convenciones están en [`AGENTS.md`](AGENTS.md).
 
 ## Stack
 
@@ -147,6 +147,18 @@ socket.onmessage = (event) => console.log(JSON.parse(event.data));
 socket.onopen = () => socket.send(JSON.stringify({ question: "ventas por estado" }));
 ```
 
+## Fase 6: frontend completo
+
+La UI React consume los endpoints de las fases 4 y 5 sin nuevas dependencias:
+
+- `/history`: historial paginado con estado, duración y SQL generada.
+- `/queries`: alta, edición, borrado y ejecución de consultas guardadas; el resultado se muestra con tabla y gráfico según la sugerencia del backend.
+- `/sql`: editor CodeMirror para SQL manual de `analyst`/`admin`, con límite y `EXPLAIN` opcional.
+- `/dashboards` y `/dashboards/:dashboardId`: alta y borrado de dashboards y widgets, y ejecución segura de cada widget.
+- `/ask/ws`: progreso en vivo de `/ws/ask` con estados, resultado final y errores unificados.
+
+El resultado de `/ask`, consultas guardadas, SQL manual, widgets y WebSocket comparte los componentes de tabla, gráfico y plan de ejecución. La navegación y las guardias reflejan el RBAC del backend: SQL manual y escrituras de dashboards requieren `analyst` o `admin`.
+
 ## Calidad y tests
 
 Backend, desde `backend/`:
@@ -179,5 +191,6 @@ npm run build
 - Fase 3: esquema `demo` con siete tablas, `v_sales_daily`, `mv_top_products`, índices compuestos, seed determinista con Faker, rol `analyst_ro` y endpoints `/api/v1/schema/*`.
 - Fase 4: guardián AST con 57 payloads maliciosos y 23 consultas válidas, ejecución solo lectura con EXPLAIN opcional, sugerencia de gráfico y endpoint `/api/v1/sql/execute`.
 - Fase 5: historial personal, consultas guardadas con ejecución segura, dashboards/widgets con RBAC y canal WebSocket `/ws/ask` con progreso.
-- Verificación local: 209 tests backend pasados y 3 omitidos sin Docker (cobertura 87%); 6 tests frontend pasados; linters, typecheck y build en verde.
-- Nota: las fases 1-5 están sincronizadas con `origin/main` en `https://github.com/valen-vernier/querylens.git`.
+- Fase 6: frontend conectado a historial, consultas guardadas, SQL manual, gráficos, dashboards/widgets y `/ws/ask`, con guardias por rol y componentes de resultado compartidos.
+- Verificación local: 209 tests backend pasados y 3 omitidos sin Docker (cobertura 87%); 19 tests frontend pasados; linters, typecheck, format y build en verde.
+- Nota: las fases 1-5 están sincronizadas con `origin/main` en `https://github.com/valen-vernier/querylens.git`; la Fase 6 está confirmada en local y pendiente de push autorizado.

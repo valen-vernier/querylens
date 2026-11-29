@@ -9,7 +9,8 @@ QueryLens: plataforma de análisis de datos con NL→SQL sobre PostgreSQL.
 - Fase 3 (esquema `demo`, seed reproducible, `schema_catalog` y rol `analyst_ro`): completada y verificada contra PostgreSQL local.
 - Fase 4 (`sql_guard`, ejecución segura con EXPLAIN y gráficos, SQL manual): completada y verificada.
 - Fase 5 (historial, consultas guardadas, dashboards/widgets y WebSocket `/ws/ask`): completada y verificada.
-- Fases 6-9: pendientes. No hacer `git push` sin autorización explícita del usuario.
+- Fase 6 (frontend completo: historial, consultas guardadas, SQL manual, gráficos, dashboards y WebSocket): completada y verificada.
+- Fases 7-9: pendientes. No hacer `git push` sin autorización explícita del usuario.
 - No avanzar a la siguiente fase sin tests y linters en verde.
 
 ## Convenciones
@@ -94,6 +95,17 @@ querylens/
 - `AskService.ask(..., progress=...)` acepta un `ProgressCallback` opcional sin romper el endpoint HTTP; emite `generating_sql`, `validating`, `executing`, `done` y `error`.
 - `/ws/ask` acepta el token por query string (`?token=`) o por `Authorization: Bearer`, envía mensajes `status`, `result` y `error` con la envoltura de error unificada, y usa su propia sesión de base de datos.
 
+## Decisiones de arquitectura (Fase 6)
+
+- `types/api.ts` refleja los esquemas Pydantic reales: `chart`/`explain` en `AskResponse`, DTOs de historial, consultas guardadas, dashboards/widgets, ejecución SQL y mensajes del WebSocket. No se agregaron dependencias: se usan las versiones ya verificadas de TanStack Query, Recharts, CodeMirror y React Router.
+- El cliente mantiene las rutas exactas del backend: `/auth`, `/users`, `/ask` y `/ws/ask` sin `/api/v1`; `/api/v1/history`, `/api/v1/queries`, `/api/v1/dashboards`, `/api/v1/schema` y `/api/v1/sql` con ese prefijo. Se añadieron `postJson`, `patchJson` y `deleteVoid` sobre `apiFetch`, conservando la envoltura `ApiError`.
+- `RequireAuth` acepta roles opcionales; `/sql` exige `analyst`/`admin` y el resto de pantallas exige sesión. La navegación oculta SQL manual a `viewer`, reflejando el RBAC del backend sin duplicar reglas de negocio.
+- Las claves de TanStack Query están centralizadas en `queryKeys.ts`; las mutaciones invalidan historial, consultas guardadas y dashboards tras crear, actualizar o borrar. El resumen de errores usa `describeError`/`firstError` para mostrar mensajes de la envoltura unificada.
+- `ResultView`, `ResultTable` y `ResultChart` son compartidos por `/ask`, consultas guardadas, SQL manual, widgets y WebSocket. `ResultChart` interpreta `chart.kind` (`metric` como número grande y `bar`/`line`/`pie` con Recharts de ancho fijo); la tabla siempre queda disponible como respaldo.
+- El editor SQL usa `EditorView` re-exportado por `codemirror` y `sql({ dialect: PostgreSQL })` de `@codemirror/lang-sql`, sin imports de paquetes transitivos no declarados. En tests se reemplaza por un `<textarea>` para evitar depender del DOM de CodeMirror.
+- `shared/ws.ts` construye `ws(s)://.../ws/ask?token=` desde `VITE_API_URL` y valida los mensajes `status`, `result` y `error`. `AskWebSocketPage` muestra la secuencia de estados, el resultado final y errores con el mismo formato que HTTP; cierra el socket al recibir resultado/error y al desmontarse.
+- Los dashboards se consumen con lista y detalle por ruta (`/dashboards/:dashboardId`); la creación y borrado de widgets respeta que el backend limita dashboards y widgets a su `owner_id`, incluso para `admin`.
+
 ## Versiones verificadas (2026-11-27)
 
 Python: FastAPI 0.165.0, SQLModel 0.0.50, SQLAlchemy 2.0.58, Alembic 1.20.1, Pydantic 2.14.4,
@@ -172,6 +184,13 @@ npm run format:check
 - Backend: `209 passed, 3 skipped` (integración sin Docker); cobertura `87%`; `ruff check`, `ruff format --check` y `mypy app` en verde.
 - Frontend sin cambios: `6 tests passed`; `lint`, `typecheck`, `format:check` y `build` en verde.
 - Cubiertos historial y consultas guardadas (RBAC viewer, 404 unificado), dashboards (viewer lee/ejecuta, analyst escribe) y WebSocket (estados, resultado y errores).
+
+## Verificación Fase 6 (2026-11-29)
+
+- Backend sin cambios: `209 passed, 3 skipped` (integración sin Docker); cobertura `87%`; `ruff check`, `ruff format --check` y `mypy app` en verde.
+- Frontend: `19 tests passed` en 13 archivos; `lint`, `typecheck`, `format:check` y `build` en verde.
+- El build emite una advertencia no bloqueante de chunk mayor a 500 kB por incluir Recharts y CodeMirror en el bundle principal; no afecta la compilación ni los tests.
+- Cubiertos navegación y guardia por roles, historial paginado, CRUD y ejecución de consultas guardadas, ejecución SQL manual con EXPLAIN, rendimiento de gráficos y tabla, dashboards con widgets ejecutables y flujo WebSocket con estados y resultado.
 
 ## Entorno local verificado
 
