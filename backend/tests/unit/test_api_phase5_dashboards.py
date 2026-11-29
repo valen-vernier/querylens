@@ -14,9 +14,12 @@ from app.modules.auth.dependencies import get_current_user
 from app.modules.dashboards.router import get_dashboards_service
 from app.modules.dashboards.schemas import (
     DashboardCreate,
+    DashboardDataResponse,
     DashboardDetail,
     DashboardRead,
+    WidgetBatchRequest,
     WidgetCreate,
+    WidgetExecutionItem,
     WidgetRead,
     WidgetUpdate,
 )
@@ -90,6 +93,22 @@ class FakeDashboardsService:
         """No hace nada en la prueba."""
         del owner_id, dashboard_id, widget_id
 
+    async def execute_dashboard(
+        self,
+        owner_id: object,
+        roles: object,
+        dashboard_id: object,
+        request: WidgetBatchRequest,
+    ) -> DashboardDataResponse:
+        """Devuelve un resultado agregado fijo."""
+        del owner_id, roles, request
+        return DashboardDataResponse(
+            dashboard_id=dashboard_id,
+            items=[
+                WidgetExecutionItem(widget_id=uuid4(), title="Ingresos", status="ok", cached=False)
+            ],
+        )
+
     async def execute_widget(
         self,
         owner_id: object,
@@ -97,9 +116,10 @@ class FakeDashboardsService:
         widget_id: object,
         limit: int | None,
         explain: bool,
+        roles: object = None,
     ) -> SqlExecuteResponse:
         """Devuelve un resultado fijo."""
-        del owner_id, dashboard_id, widget_id, limit, explain
+        del owner_id, dashboard_id, widget_id, limit, explain, roles
         return SqlExecuteResponse(
             sql="SELECT 1 LIMIT 100",
             columns=["answer"],
@@ -203,3 +223,16 @@ async def test_analyst_can_create_dashboard_and_widget(client: httpx.AsyncClient
     assert dashboard.status_code == status.HTTP_201_CREATED
     assert widget.status_code == status.HTTP_201_CREATED
     assert widget.json()["title"] == "Ingresos"
+
+
+async def test_viewer_can_execute_dashboard_batch(client: httpx.AsyncClient) -> None:
+    """Un viewer puede ejecutar el dashboard agregado sin escribir."""
+    await set_user(client, 1, "viewer")
+
+    response = await client.post(
+        f"/api/v1/dashboards/{uuid4()}/data",
+        json={"limit": 10, "explain": False, "timeout_seconds": 1},
+    )
+
+    assert response.status_code == status.HTTP_200_OK
+    assert response.json()["items"][0]["status"] == "ok"

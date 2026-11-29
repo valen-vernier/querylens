@@ -71,7 +71,12 @@ class HistoryService:
             resource_id=str(saved.id),
             action="save_query",
             success=True,
-            details={"name": request.name},
+            details={
+                "name": request.name,
+                "question": request.question,
+                "tags": request.tags,
+                "visibility": request.visibility,
+            },
         )
         await self.uow.commit()
         return SavedQueryRead.model_validate(saved)
@@ -88,7 +93,7 @@ class HistoryService:
     ) -> SavedQueryRead:
         """Actualiza una consulta guardada validando la nueva SQL."""
         saved = await self.repository.get_saved(user_id, saved_id)
-        if saved is None:
+        if saved is None or saved.user_id != user_id:
             self._not_found("consulta guardada")
         if request.sql is not None:
             validate_sql(request.sql, self.settings)
@@ -101,13 +106,20 @@ class HistoryService:
                     status_code=status.HTTP_409_CONFLICT,
                 )
         self.repository.update_saved(saved, request)
+        await self.audit_repository.add_audit(
+            user_id=user_id,
+            resource_id=str(saved.id),
+            action="update_query",
+            success=True,
+            details={"name": saved.name, "visibility": saved.visibility},
+        )
         await self.uow.commit()
         return SavedQueryRead.model_validate(saved)
 
     async def delete_saved(self, user_id: UUID, saved_id: UUID) -> None:
         """Elimina una consulta guardada propiedad del usuario."""
         saved = await self.repository.get_saved(user_id, saved_id)
-        if saved is None:
+        if saved is None or saved.user_id != user_id:
             self._not_found("consulta guardada")
         await self.audit_repository.add_audit(
             user_id=user_id,
@@ -133,7 +145,11 @@ class HistoryService:
             resource_id=str(saved.id),
             action="execute_saved_query",
             success=True,
-            details={"name": saved.name, "tables": list(validated.tables)},
+            details={
+                "name": saved.name,
+                "visibility": saved.visibility,
+                "tables": list(validated.tables),
+            },
         )
         await self.uow.commit()
         return SqlExecuteResponse(sql=validated.sql, **result.model_dump())

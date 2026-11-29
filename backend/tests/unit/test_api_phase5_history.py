@@ -50,6 +50,9 @@ class FakeHistoryService:
         del user_id
         row = self._saved_row()
         row.name = request.name
+        row.question = request.question
+        row.tags = request.tags
+        row.visibility = request.visibility
         return row
 
     async def get_saved(self, user_id: object, saved_id: object) -> SavedQueryRead:
@@ -108,6 +111,9 @@ class FakeHistoryService:
             name="Ventas",
             sql="SELECT * FROM demo.orders LIMIT 5",
             description=None,
+            question="¿Cuántas ventas?",
+            tags=["ventas"],
+            visibility="private",
             created_at=now,
             updated_at=now,
         )
@@ -165,6 +171,25 @@ async def test_viewer_can_save_query(client: httpx.AsyncClient) -> None:
 
     assert response.status_code == status.HTTP_201_CREATED
     assert response.json()["name"] == "Ventas"
+
+
+async def test_viewer_can_save_query_with_phase7_metadata(client: httpx.AsyncClient) -> None:
+    """La API expone pregunta, etiquetas y visibilidad al guardar."""
+    response = await client.post(
+        "/api/v1/queries",
+        json={
+            "name": "Ventas compartidas",
+            "sql": "SELECT * FROM demo.orders LIMIT 5",
+            "question": "¿Cuántas ventas?",
+            "tags": ["ventas", "mensual"],
+            "visibility": "shared",
+        },
+    )
+
+    assert response.status_code == status.HTTP_201_CREATED
+    assert response.json()["question"] == "¿Cuántas ventas?"
+    assert response.json()["tags"] == ["ventas", "mensual"]
+    assert response.json()["visibility"] == "shared"
 
 
 async def test_viewer_can_execute_saved_query(client: httpx.AsyncClient) -> None:

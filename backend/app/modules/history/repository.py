@@ -5,7 +5,7 @@ from __future__ import annotations
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlmodel import col, func, select
+from sqlmodel import col, func, or_, select
 
 from app.db.models import QueryHistory, SavedQuery
 from app.modules.history.schemas import SavedQueryCreate, SavedQueryUpdate
@@ -47,8 +47,11 @@ class HistoryRepository:
     async def list_saved(
         self, user_id: UUID, limit: int, offset: int
     ) -> tuple[list[SavedQuery], int]:
-        """Devuelve una página de consultas guardadas y el total."""
-        condition = col(SavedQuery.user_id) == user_id
+        """Devuelve consultas propias y compartidas, paginadas."""
+        condition = or_(
+            col(SavedQuery.user_id) == user_id,
+            col(SavedQuery.visibility) == "shared",
+        )
         rows = await self.session.execute(
             select(SavedQuery)
             .where(condition)
@@ -62,11 +65,14 @@ class HistoryRepository:
         return list(rows.scalars().all()), int(total.scalar_one())
 
     async def get_saved(self, user_id: UUID, saved_id: UUID) -> SavedQuery | None:
-        """Busca una consulta guardada propiedad del usuario."""
+        """Busca una consulta propia o compartida accesible por el usuario."""
         result = await self.session.execute(
             select(SavedQuery).where(
                 col(SavedQuery.id) == saved_id,
-                col(SavedQuery.user_id) == user_id,
+                or_(
+                    col(SavedQuery.user_id) == user_id,
+                    col(SavedQuery.visibility) == "shared",
+                ),
             )
         )
         return result.scalars().one_or_none()
@@ -88,6 +94,9 @@ class HistoryRepository:
             name=request.name,
             sql=request.sql,
             description=request.description,
+            question=request.question,
+            tags=request.tags,
+            visibility=request.visibility,
         )
         self.session.add(saved)
         return saved
@@ -100,6 +109,12 @@ class HistoryRepository:
             saved.sql = request.sql
         if request.description is not None:
             saved.description = request.description
+        if request.question is not None:
+            saved.question = request.question
+        if request.tags is not None:
+            saved.tags = request.tags
+        if request.visibility is not None:
+            saved.visibility = request.visibility
 
     async def delete_saved(self, saved: SavedQuery) -> None:
         """Elimina la consulta guardada sin hacer commit."""

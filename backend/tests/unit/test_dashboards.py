@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
@@ -10,7 +11,12 @@ from uuid import uuid4
 import pytest
 from app.core.config import Settings
 from app.core.errors import AppError, ErrorCode
-from app.modules.dashboards.schemas import DashboardCreate, WidgetCreate, WidgetUpdate
+from app.modules.dashboards.schemas import (
+    DashboardCreate,
+    WidgetBatchRequest,
+    WidgetCreate,
+    WidgetUpdate,
+)
 from app.modules.dashboards.service import DashboardsService
 from app.modules.execution.schemas import ChartSuggestion, ExecutionResult
 
@@ -26,6 +32,8 @@ def dashboard_row() -> SimpleNamespace:
         title="Ventas",
         description=None,
         layout={},
+        grid_columns=12,
+        row_height=80,
         created_at=now,
         updated_at=now,
     )
@@ -40,7 +48,10 @@ def widget_row(dashboard_id: object) -> SimpleNamespace:
         widget_type="bar",
         sql="SELECT * FROM demo.orders LIMIT 5",
         config={},
+        axes={},
         position=0,
+        width=6,
+        height=4,
         created_at=datetime.now(UTC),
     )
 
@@ -71,6 +82,8 @@ class FakeDashboardsRepository:
         row.title = request.title
         row.description = request.description
         row.layout = request.layout
+        row.grid_columns = request.grid_columns
+        row.row_height = request.row_height
         self.dashboards.append(row)
         return row
 
@@ -80,6 +93,10 @@ class FakeDashboardsRepository:
             dashboard.title = request.title
         if getattr(request, "layout", None) is not None:
             dashboard.layout = request.layout
+        if getattr(request, "grid_columns", None) is not None:
+            dashboard.grid_columns = request.grid_columns
+        if getattr(request, "row_height", None) is not None:
+            dashboard.row_height = request.row_height
 
     async def delete_dashboard(self, dashboard: SimpleNamespace) -> None:
         """Elimina el dashboard simulado."""
@@ -106,6 +123,10 @@ class FakeDashboardsRepository:
         row.title = request.title
         row.widget_type = request.widget_type
         row.sql = request.sql
+        row.axes = request.axes
+        row.position = request.position
+        row.width = request.width
+        row.height = request.height
         self.widgets.append(row)
         return row
 
@@ -115,8 +136,14 @@ class FakeDashboardsRepository:
             widget.title = request.title
         if request.sql is not None:
             widget.sql = request.sql
+        if request.axes is not None:
+            widget.axes = request.axes
         if request.position is not None:
             widget.position = request.position
+        if request.width is not None:
+            widget.width = request.width
+        if request.height is not None:
+            widget.height = request.height
 
     async def delete_widget(self, widget: SimpleNamespace) -> None:
         """Registra la eliminación del widget."""
@@ -269,3 +296,106 @@ async def test_execute_widget_audits_and_commits() -> None:
     assert result.explain == ["Seq Scan"]
     assert audit.actions == ["execute_widget"]
     commit.assert_awaited_once()
+
+
+async def test_create_widget_persists_grid_and_axes() -> None:
+    """La creación de widgets conserva tamaño, posición y ejes."""
+    dashboard = dashboard_row()
+    service, repository, _, _ = build_service([dashboard])
+
+    result = await service.create_widget(
+        dashboard.owner_id,
+        dashboard.id,
+        WidgetCreate(
+            title="Ingresos",
+            widget_type="line",
+            sql="SELECT 1 FROM demo.orders LIMIT 5",
+            axes={"x": "order_date", "y": "total"},
+            position=2,
+            width=4,
+            height=3,
+        ),
+    )
+
+    assert result.axes == {"x": "order_date", "y": "total"}
+    assert result.width == 4
+    assert result.height == 3
+    assert repository.widgets[0].position == 2
+
+
+async def test_execute_dashboard_isolates_errors_and_caches_results() -> None:
+    """La ejecución concurrente aísla errores y reutiliza la caché TTL."""
+    dashboard = dashboard_row()
+    valid = widget_row(dashboard.id)
+    malicious = widget_row(dashboard.id)
+    malicious.sql = "DROP TABLE demo.orders"
+    service, repository, audit, commit = build_service([dashboard])
+    repository.widgets = [valid, malicious]
+    service.cache.clear()
+
+    first = await service.execute_dashboard(
+        dashboard.owner_id,
+        ["viewer"],
+        dashboard.id,
+        WidgetBatchRequest(limit=5),
+    )
+
+    assert [item.status for item in first.items] == ["ok", "error"]
+    assert first.items[0].cached is False
+    assert first.items[1].error is not None
+    assert first.items[1].error.code.value == "invalid_sql"
+    assert commit.await_count == 1
+
+    second = await service.execute_dashboard(
+        dashboard.owner_id,
+        ["viewer"],
+        dashboard.id,
+        WidgetBatchRequest(limit=5),
+    )
+
+    assert second.items[0].cached is True
+    assert len(audit.actions) == 4
+    service.cache.clear()
+
+
+async def test_execute_dashboard_timeout_is_isolated() -> None:
+    """Un widget lento se reporta como error sin bloquear al resto."""
+    dashboard = dashboard_row()
+    service, repository, _, _ = build_service([dashboard])
+    repository.widgets = [widget_row(dashboard.id)]
+    service.settings = Settings(_env_file=None, widget_timeout_seconds=0.001)
+
+    class SlowExecutor(FakeExecutor):
+        """Ejecutor que siempre excede el timeout configurado."""
+
+        async def execute(
+            self, sql: str, settings: Settings, explain: bool = False
+        ) -> ExecutionResult:
+            await asyncio.sleep(0.02)
+            return await super().execute(sql, settings, explain)
+
+    service.executor = SlowExecutor()  # type: ignore[assignment]
+    service.cache.clear()
+
+    result = await service.execute_dashboard(
+        dashboard.owner_id,
+        ["viewer"],
+        dashboard.id,
+        WidgetBatchRequest(limit=5),
+    )
+
+    assert result.items[0].status == "error"
+    assert result.items[0].error is not None
+    assert result.items[0].error.code.value == "execution_error"
+    service.cache.clear()
+
+
+def test_cache_key_includes_user_and_roles() -> None:
+    """La clave de caché diferencia usuarios y roles efectivos."""
+    user_id = uuid4()
+    base = DashboardsService._cache_key(user_id, ["viewer"], "SELECT 1", False)
+
+    assert base == DashboardsService._cache_key(user_id, ["viewer"], "SELECT 1", False)
+    assert base != DashboardsService._cache_key(user_id, ["analyst"], "SELECT 1", False)
+    assert base != DashboardsService._cache_key(uuid4(), ["viewer"], "SELECT 1", False)
+    assert base != DashboardsService._cache_key(user_id, ["viewer"], "SELECT 1", True)

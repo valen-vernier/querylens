@@ -13,9 +13,11 @@ from app.db.models import User
 from app.modules.auth.dependencies import RoleChecker
 from app.modules.dashboards.schemas import (
     DashboardCreate,
+    DashboardDataResponse,
     DashboardDetail,
     DashboardRead,
     DashboardUpdate,
+    WidgetBatchRequest,
     WidgetCreate,
     WidgetDataRequest,
     WidgetRead,
@@ -136,6 +138,22 @@ async def delete_widget(
     await service.delete_widget(user.id, dashboard_id, widget_id)
 
 
+@router.post("/{dashboard_id}/data", response_model=DashboardDataResponse)
+async def execute_dashboard(
+    dashboard_id: UUID,
+    request: WidgetBatchRequest,
+    user: Annotated[User, Depends(read_roles)],
+    service: DashboardsServiceDep,
+) -> DashboardDataResponse:
+    """Ejecuta todos los widgets del dashboard con timeout y errores aislados."""
+    return await service.execute_dashboard(
+        user.id,
+        [role.name for role in user.roles],
+        dashboard_id,
+        request,
+    )
+
+
 @router.post("/{dashboard_id}/widgets/{widget_id}/data", response_model=SqlExecuteResponse)
 async def execute_widget(
     dashboard_id: UUID,
@@ -146,5 +164,10 @@ async def execute_widget(
 ) -> SqlExecuteResponse:
     """Ejecuta la consulta asociada a un widget."""
     return await service.execute_widget(
-        user.id, dashboard_id, widget_id, request.limit, request.explain
+        user.id,
+        dashboard_id,
+        widget_id,
+        request.limit,
+        request.explain,
+        [role.name for role in user.roles],
     )

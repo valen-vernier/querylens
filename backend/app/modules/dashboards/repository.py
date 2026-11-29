@@ -56,6 +56,8 @@ class DashboardsRepository:
             title=request.title,
             description=request.description,
             layout=request.layout,
+            grid_columns=request.grid_columns,
+            row_height=request.row_height,
         )
         self.session.add(dashboard)
         return dashboard
@@ -68,6 +70,10 @@ class DashboardsRepository:
             dashboard.description = request.description
         if request.layout is not None:
             dashboard.layout = request.layout
+        if request.grid_columns is not None:
+            dashboard.grid_columns = request.grid_columns
+        if request.row_height is not None:
+            dashboard.row_height = request.row_height
 
     async def delete_dashboard(self, dashboard: Dashboard) -> None:
         """Elimina un dashboard sin hacer commit."""
@@ -100,7 +106,10 @@ class DashboardsRepository:
             widget_type=request.widget_type,
             sql=request.sql,
             config=request.config,
+            axes=request.axes,
             position=request.position,
+            width=request.width,
+            height=request.height,
         )
         self.session.add(widget)
         return widget
@@ -115,8 +124,14 @@ class DashboardsRepository:
             widget.sql = request.sql
         if request.config is not None:
             widget.config = request.config
+        if request.axes is not None:
+            widget.axes = request.axes
         if request.position is not None:
             widget.position = request.position
+        if request.width is not None:
+            widget.width = request.width
+        if request.height is not None:
+            widget.height = request.height
 
     async def delete_widget(self, widget: DashboardWidget) -> None:
         """Elimina un widget sin hacer commit."""

@@ -28,6 +28,9 @@ def saved_row(
         name=name,
         sql=sql,
         description=None,
+        question="¿Cuántas ventas?",
+        tags=["ventas"],
+        visibility="private",
         created_at=now,
         updated_at=now,
     )
@@ -82,6 +85,9 @@ class FakeHistoryRepository:
     async def create_saved(self, user_id: object, request: SavedQueryCreate) -> SimpleNamespace:
         """Crea una fila simulada."""
         row = saved_row(request.name, request.sql)
+        row.question = request.question
+        row.tags = request.tags
+        row.visibility = request.visibility
         self.saved.append(row)
         return row
 
@@ -93,6 +99,12 @@ class FakeHistoryRepository:
             saved.sql = request.sql
         if request.description is not None:
             saved.description = request.description
+        if request.question is not None:
+            saved.question = request.question
+        if request.tags is not None:
+            saved.tags = request.tags
+        if request.visibility is not None:
+            saved.visibility = request.visibility
 
     async def delete_saved(self, saved: SimpleNamespace) -> None:
         """Registra la eliminación simulada."""
@@ -209,7 +221,7 @@ async def test_update_saved_query_applies_changes() -> None:
     service, _, _, commit = build_service([row])
 
     result = await service.update_saved(
-        uuid4(), row.id, SavedQueryUpdate(name="Nuevo", sql="SELECT 1 LIMIT 10")
+        row.user_id, row.id, SavedQueryUpdate(name="Nuevo", sql="SELECT 1 LIMIT 10")
     )
 
     assert result.name == "Nuevo"
@@ -222,7 +234,7 @@ async def test_delete_saved_query() -> None:
     row = saved_row()
     service, repository, audit, commit = build_service([row])
 
-    await service.delete_saved(uuid4(), row.id)
+    await service.delete_saved(row.user_id, row.id)
 
     assert repository.deleted == [row]
     assert audit.actions == ["delete_query"]
@@ -240,3 +252,68 @@ async def test_execute_saved_query_uses_guard_and_executor() -> None:
     assert result.explain == ["Seq Scan"]
     assert audit.actions == ["execute_saved_query"]
     commit.assert_awaited_once()
+
+
+async def test_create_saved_query_stores_phase7_metadata() -> None:
+    """La creación conserva pregunta, etiquetas normalizadas y visibilidad."""
+    service, repository, _, _ = build_service()
+
+    result = await service.create_saved(
+        uuid4(),
+        SavedQueryCreate(
+            name="Ventas",
+            sql="SELECT 1 FROM demo.orders LIMIT 5",
+            question="¿Cuántas ventas?",
+            tags=[" ventas ", " mensual "],
+            visibility="shared",
+        ),
+    )
+
+    assert result.question == "¿Cuántas ventas?"
+    assert result.tags == ["ventas", "mensual"]
+    assert result.visibility == "shared"
+    assert repository.saved[0].visibility == "shared"
+
+
+async def test_shared_query_can_be_executed_by_another_user() -> None:
+    """Una consulta compartida puede ejecutarse desde otro usuario."""
+    row = saved_row()
+    row.visibility = "shared"
+    service, _, _, _ = build_service([row])
+
+    result = await service.execute_saved(uuid4(), row.id, 5, False)
+
+    assert result.row_count == 1
+
+
+async def test_shared_query_cannot_be_updated_by_another_user() -> None:
+    """La visibilidad compartida no habilita escrituras para otros usuarios."""
+    row = saved_row()
+    row.visibility = "shared"
+    service, _, _, _ = build_service([row])
+
+    with pytest.raises(AppError) as exc_info:
+        await service.update_saved(uuid4(), row.id, SavedQueryUpdate(name="Ajena"))
+
+    assert exc_info.value.code == ErrorCode.NOT_FOUND
+
+
+async def test_stored_malicious_sql_is_revalidated_on_execute() -> None:
+    """Una SQL peligrosa persistida se rechaza al ejecutarse."""
+    row = saved_row(sql="DELETE FROM demo.orders")
+    service, _, _, _ = build_service([row])
+
+    with pytest.raises(AppError) as exc_info:
+        await service.execute_saved(row.user_id, row.id, None, False)
+
+    assert exc_info.value.code == ErrorCode.INVALID_SQL
+
+
+async def test_update_saved_query_audits_change() -> None:
+    """Actualizar una consulta guardada genera un evento de auditoría."""
+    row = saved_row()
+    service, _, audit, _ = build_service([row])
+
+    await service.update_saved(row.user_id, row.id, SavedQueryUpdate(name="Renombrada"))
+
+    assert audit.actions == ["update_query"]

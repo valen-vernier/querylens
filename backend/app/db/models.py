@@ -116,6 +116,7 @@ class SavedQuery(SQLModel, table=True):
     __tablename__ = "saved_queries"
     __table_args__ = (
         UniqueConstraint("user_id", "name", name="user_id_name"),
+        CheckConstraint("visibility IN ('private', 'shared')", name="visibility"),
         Index("ix_saved_queries_user_updated", "user_id", "updated_at"),
         {"schema": APP_SCHEMA},
     )
@@ -125,6 +126,12 @@ class SavedQuery(SQLModel, table=True):
     name: str = Field(max_length=120)
     sql: str = Field(sa_column=Column(Text, nullable=False))
     description: str | None = Field(default=None, max_length=500)
+    question: str | None = Field(default=None, max_length=1000)
+    tags: list[str] = Field(
+        default_factory=list,
+        sa_column=Column(JSONB, nullable=False, server_default="[]"),
+    )
+    visibility: str = Field(default="private", max_length=12)
     created_at: datetime = Field(
         default_factory=utcnow,
         sa_column=Column(DateTime(timezone=True), nullable=False, server_default=func.now()),
@@ -142,6 +149,8 @@ class Dashboard(SQLModel, table=True):
 
     __tablename__ = "dashboards"
     __table_args__ = (
+        CheckConstraint("grid_columns BETWEEN 1 AND 24", name="grid_columns"),
+        CheckConstraint("row_height BETWEEN 20 AND 400", name="row_height"),
         Index("ix_dashboards_owner_title", "owner_id", "title"),
         {"schema": APP_SCHEMA},
     )
@@ -154,6 +163,8 @@ class Dashboard(SQLModel, table=True):
         default_factory=dict,
         sa_column=Column(JSONB, nullable=False, server_default="{}"),
     )
+    grid_columns: int = Field(default=12)
+    row_height: int = Field(default=80)
     created_at: datetime = Field(
         default_factory=utcnow,
         sa_column=Column(DateTime(timezone=True), nullable=False, server_default=func.now()),
@@ -174,6 +185,8 @@ class DashboardWidget(SQLModel, table=True):
         CheckConstraint(
             "widget_type IN ('table', 'bar', 'line', 'pie', 'metric')", name="widget_type"
         ),
+        CheckConstraint("width BETWEEN 1 AND 12", name="width"),
+        CheckConstraint("height BETWEEN 1 AND 6", name="height"),
         Index("ix_dashboard_widgets_dashboard_position", "dashboard_id", "position"),
         {"schema": APP_SCHEMA},
     )
@@ -193,7 +206,13 @@ class DashboardWidget(SQLModel, table=True):
         default_factory=dict,
         sa_column=Column(JSONB, nullable=False, server_default="{}"),
     )
+    axes: dict[str, object] = Field(
+        default_factory=dict,
+        sa_column=Column(JSONB, nullable=False, server_default="{}"),
+    )
     position: int = Field(default=0, ge=0)
+    width: int = Field(default=6)
+    height: int = Field(default=4)
     created_at: datetime = Field(
         default_factory=utcnow,
         sa_column=Column(DateTime(timezone=True), nullable=False, server_default=func.now()),
