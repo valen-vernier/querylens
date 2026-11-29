@@ -1,13 +1,16 @@
 import { RequireAuth } from "@/app/RequireAuth";
+import { AskJobPage } from "@/features/ask/AskJobPage";
 import { AskPage } from "@/features/ask/AskPage";
 import { AskWebSocketPage } from "@/features/ask/AskWebSocketPage";
+import { AdminPage } from "@/features/admin/AdminPage";
 import { LoginPage } from "@/features/auth/LoginPage";
 import { DashboardDetailPage } from "@/features/dashboards/DashboardDetailPage";
 import { DashboardsPage } from "@/features/dashboards/DashboardsPage";
 import { HistoryPage } from "@/features/history/HistoryPage";
-import { SavedQueriesPage } from "@/features/queries/SavedQueriesPage";
-import { SqlPage } from "@/features/sql/SqlPage";
-import { useAuth } from "@/shared/auth";
+import { SavedQueriesPage } from "@/features/history/SavedQueriesPage";
+import { SchemaExplorerPage } from "@/features/schema-explorer/SchemaExplorerPage";
+import { SqlEditorPage } from "@/features/sql-editor/SqlEditorPage";
+import { useAuth } from "@/shared/hooks/useAuth";
 import type { ReactElement } from "react";
 import { Link, Route, Routes } from "react-router";
 
@@ -35,10 +38,13 @@ export function App(): ReactElement {
         {user === null ? null : (
           <>
             <Link to="/ask/ws">Consultar en vivo</Link>
+            <Link to="/ask/job">Consultar por job</Link>
             <Link to="/history">Historial</Link>
             <Link to="/queries">Consultas guardadas</Link>
             <Link to="/dashboards">Dashboards</Link>
+            <Link to="/schema">Explorar esquema</Link>
             {canWrite ? <Link to="/sql">SQL manual</Link> : null}
+            {hasRole("admin") ? <Link to="/admin">Administrar</Link> : null}
           </>
         )}
         {user === null ? <Link to="/login">Iniciar sesión</Link> : null}
@@ -68,6 +74,14 @@ export function App(): ReactElement {
           element={
             <RequireAuth>
               <AskWebSocketPage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/ask/job"
+          element={
+            <RequireAuth>
+              <AskJobPage />
             </RequireAuth>
           }
         />
@@ -104,10 +118,26 @@ export function App(): ReactElement {
           }
         />
         <Route
+          path="/schema"
+          element={
+            <RequireAuth>
+              <SchemaExplorerPage />
+            </RequireAuth>
+          }
+        />
+        <Route
           path="/sql"
           element={
             <RequireAuth roles={["analyst", "admin"]}>
-              <SqlPage />
+              <SqlEditorPage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/admin"
+          element={
+            <RequireAuth roles={["admin"]}>
+              <AdminPage />
             </RequireAuth>
           }
         />

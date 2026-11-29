@@ -1,8 +1,8 @@
-import { ResultView } from "@/shared/components/ResultView";
-import { parseWsMessage, websocketUrl } from "@/shared/ws";
+import { ResultView } from "@/shared/ui/ResultView";
+import { useWebSocket } from "@/shared/hooks/useWebSocket";
 import type { AskResponse } from "@/types/api";
 import type { FormEvent, ReactElement } from "react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 
 export function AskWebSocketPage(): ReactElement {
   const [question, setQuestion] = useState("");
@@ -10,48 +10,17 @@ export function AskWebSocketPage(): ReactElement {
   const [statuses, setStatuses] = useState<string[]>([]);
   const [result, setResult] = useState<AskResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const socketRef = useRef<WebSocket | null>(null);
+  const parsedLimit = Number(limit);
+  const payload: Record<string, unknown> = { question };
+  if (limit.trim().length > 0 && Number.isInteger(parsedLimit) && parsedLimit > 0) {
+    payload.limit = parsedLimit;
+  }
 
-  useEffect(
-    () => () => {
-      socketRef.current?.close();
-    },
-    [],
-  );
-
-  function handleSubmit(event: FormEvent<HTMLFormElement>): void {
-    event.preventDefault();
-    const url = websocketUrl("/ws/ask");
-    if (url === null) {
-      setError("Iniciá sesión para usar el canal en vivo.");
-      return;
-    }
-
-    socketRef.current?.close();
-    setStatuses([]);
-    setResult(null);
-    setError(null);
-
-    const socket = new WebSocket(url);
-    socketRef.current = socket;
-
-    socket.onopen = () => {
-      const payload: Record<string, unknown> = { question };
-      const parsedLimit = Number(limit);
-      if (limit.trim().length > 0 && Number.isInteger(parsedLimit) && parsedLimit > 0) {
-        payload.limit = parsedLimit;
-      }
-      socket.send(JSON.stringify(payload));
-    };
-
-    socket.onmessage = (event: MessageEvent) => {
-      if (typeof event.data !== "string") {
-        return;
-      }
-      const message = parseWsMessage(event.data);
-      if (message === null) {
-        return;
-      }
+  const { connect, close } = useWebSocket({
+    path: "/ws/ask",
+    enabled: false,
+    payload,
+    onMessage: (message) => {
       if (message.type === "status") {
         setStatuses((current) => [...current, message.status]);
         return;
@@ -59,29 +28,29 @@ export function AskWebSocketPage(): ReactElement {
       if (message.type === "result") {
         setResult(message.data);
         setStatuses((current) => [...current, "done"]);
-        socket.close();
         return;
       }
       setError(message.error.message);
-      socket.close();
-    };
+    },
+    onConnectionError: setError,
+  });
 
-    socket.onerror = () => {
-      setError("No se pudo conectar con el canal WebSocket.");
-    };
+  useEffect(() => close, [close]);
 
-    socket.onclose = () => {
-      if (socketRef.current === socket) {
-        socketRef.current = null;
-      }
-    };
+  function handleSubmit(event: FormEvent<HTMLFormElement>): void {
+    event.preventDefault();
+    close();
+    setStatuses([]);
+    setResult(null);
+    setError(null);
+    connect();
   }
 
   return (
     <section className="mt-8 space-y-6">
       <h2 className="text-2xl font-semibold">Consulta en vivo</h2>
       <p className="text-sm text-slate-500 dark:text-slate-400">
-        Progreso transmitido por el WebSocket /ws/ask.
+        Progreso transmitido por el WebSocket /ws/ask, con reconexión exponencial.
       </p>
 
       <form className="space-y-4 rounded border p-4" onSubmit={handleSubmit}>

@@ -7,7 +7,7 @@ import { render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@/shared/components/SqlEditor", () => ({
+vi.mock("@/shared/ui/SqlEditor", () => ({
   SqlEditor: ({ value, onChange }: { value: string; onChange: (value: string) => void }) => (
     <textarea aria-label="SQL" value={value} onChange={(event) => onChange(event.target.value)} />
   ),

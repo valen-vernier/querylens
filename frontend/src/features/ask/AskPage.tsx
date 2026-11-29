@@ -1,5 +1,5 @@
-import { ResultView } from "@/shared/components/ResultView";
-import { describeError } from "@/shared/errors";
+import { ResultView } from "@/shared/ui/ResultView";
+import { describeError } from "@/shared/utils/errors";
 import { apiFetch } from "@/shared/api";
 import type { AskResponse } from "@/types/api";
 import { useMutation } from "@tanstack/react-query";

@@ -1,4 +1,4 @@
-import { ApiError, apiFetch, saveTokens } from "@/shared/api";
+import { ApiError, apiFetch, getAccessToken, saveTokens } from "@/shared/api/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 describe("apiFetch", () => {
@@ -71,5 +71,67 @@ describe("apiFetch", () => {
     if (headers instanceof Headers) {
       expect(headers.get("Authorization")).toBe("Bearer token-de-prueba");
     }
+  });
+
+  it("refresca el token y reintenta después de un 401", async () => {
+    saveTokens({
+      access_token: "token-viejo",
+      refresh_token: "refresh-valido",
+      token_type: "bearer",
+    });
+    const unauthorized = new Response(
+      JSON.stringify({ error: { code: "authentication_error", message: "Venció" } }),
+      {
+        status: 401,
+      },
+    );
+    const refreshed = new Response(
+      JSON.stringify({
+        access_token: "token-nuevo",
+        refresh_token: "refresh-nuevo",
+        token_type: "bearer",
+      }),
+      { status: 200 },
+    );
+    const ok = new Response(JSON.stringify({ ok: true }), { status: 200 });
+    const fetchMock = vi
+      .fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>()
+      .mockResolvedValueOnce(unauthorized)
+      .mockResolvedValueOnce(refreshed)
+      .mockResolvedValueOnce(ok);
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(apiFetch<{ ok: boolean }>("/auth/me")).resolves.toEqual({ ok: true });
+
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(getAccessToken()).toBe("token-nuevo");
+    const retry = fetchMock.mock.calls[2];
+    if (retry?.[1]?.headers instanceof Headers) {
+      expect(retry[1].headers.get("Authorization")).toBe("Bearer token-nuevo");
+    }
+  });
+
+  it("limpia la sesión cuando el refresh falla", async () => {
+    saveTokens({
+      access_token: "token-viejo",
+      refresh_token: "refresh-invalido",
+      token_type: "bearer",
+    });
+    const unauthorized = () =>
+      Promise.resolve(
+        new Response(
+          JSON.stringify({ error: { code: "authentication_error", message: "Venció" } }),
+          { status: 401 },
+        ),
+      );
+    const fetchMock = vi
+      .fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>()
+      .mockImplementationOnce(unauthorized)
+      .mockImplementationOnce(unauthorized);
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(apiFetch("/auth/me")).rejects.toBeInstanceOf(ApiError);
+
+    expect(getAccessToken()).toBeNull();
   });
 });

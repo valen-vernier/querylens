@@ -1,18 +1,36 @@
-import { apiFetch, deleteVoid, postJson } from "@/shared/api";
-import { ResultView } from "@/shared/components/ResultView";
-import { SqlEditor } from "@/shared/components/SqlEditor";
-import { useAuth } from "@/shared/auth";
-import { firstError } from "@/shared/errors";
-import { queryKeys } from "@/shared/queryKeys";
-import type { DashboardDetail, SqlExecuteResponse, WidgetRead, WidgetType } from "@/types/api";
+import { apiFetch, deleteVoid, patchJson, postJson } from "@/shared/api/client";
+import { ResultView } from "@/shared/ui/ResultView";
+import { SqlEditor } from "@/shared/ui/SqlEditor";
+import { useAuth } from "@/shared/hooks/useAuth";
+import { firstError } from "@/shared/utils/errors";
+import { queryKeys } from "@/shared/utils/queryKeys";
+import type {
+  DashboardDetail,
+  SqlExecuteResponse,
+  WidgetRead,
+  WidgetType,
+  WidgetUpdate,
+} from "@/types/api";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { FormEvent, ReactElement } from "react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import { Responsive, WidthProvider } from "react-grid-layout/legacy";
+import type { Layout, LayoutItem, ResponsiveLayouts } from "react-grid-layout/legacy";
 import { Link, useParams } from "react-router";
 
 const WIDGET_TYPES: WidgetType[] = ["table", "bar", "line", "pie", "metric"];
 const DEFAULT_WIDGET_SQL =
   "SELECT status, count(*) AS total FROM demo.orders GROUP BY status LIMIT 100";
+const DEFAULT_COLUMNS = 12;
+const DEFAULT_ROW_HEIGHT = 80;
+const ResponsiveGridLayout = WidthProvider(Responsive);
+
+interface LayoutOverride {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
 
 interface WidgetCardProps {
   dashboardId: string;
@@ -90,6 +108,7 @@ export function DashboardDetailPage(): ReactElement {
   const [widgetType, setWidgetType] = useState<WidgetType>("bar");
   const [sql, setSql] = useState(DEFAULT_WIDGET_SQL);
   const [position, setPosition] = useState("0");
+  const [layoutOverrides, setLayoutOverrides] = useState<Record<string, LayoutOverride>>({});
 
   const detail = useQuery<DashboardDetail, unknown>({
     queryKey: queryKeys.dashboard(id),
@@ -107,7 +126,10 @@ export function DashboardDetailPage(): ReactElement {
         widget_type: widgetType,
         sql,
         config: {},
+        axes: {},
         position: safePosition,
+        width: 6,
+        height: 4,
       });
     },
     onSuccess: async () => {
@@ -117,6 +139,49 @@ export function DashboardDetailPage(): ReactElement {
       setSql(DEFAULT_WIDGET_SQL);
     },
   });
+
+  const gridColumns = detail.data?.grid_columns ?? DEFAULT_COLUMNS;
+  const rowHeight = detail.data?.row_height ?? DEFAULT_ROW_HEIGHT;
+
+  const updateLayout = useMutation<WidgetRead, unknown, { widgetId: string; patch: WidgetUpdate }>({
+    mutationFn: async ({ widgetId, patch }) =>
+      await patchJson<WidgetRead>(`/api/v1/dashboards/${id}/widgets/${widgetId}`, patch),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: queryKeys.dashboard(id) });
+    },
+  });
+
+  const layouts = useMemo<ResponsiveLayouts>(() => {
+    const layout: Layout = (detail.data?.widgets ?? []).map((widget) => {
+      const override = layoutOverrides[widget.id];
+      return {
+        i: widget.id,
+        x: override?.x ?? widget.position % gridColumns,
+        y: override?.y ?? Math.floor(widget.position / gridColumns),
+        w: override?.w ?? widget.width,
+        h: override?.h ?? widget.height,
+        minW: 2,
+        minH: 2,
+      };
+    });
+    return { lg: layout };
+  }, [detail.data, gridColumns, layoutOverrides]);
+
+  function persistLayout(item: LayoutItem): void {
+    if (!canWrite) {
+      return;
+    }
+    setLayoutOverrides((current) => ({
+      ...current,
+      [item.i]: { x: item.x, y: item.y, w: item.w, h: item.h },
+    }));
+    const patch: WidgetUpdate = {
+      position: item.y * gridColumns + item.x,
+      width: item.w,
+      height: item.h,
+    };
+    void updateLayout.mutateAsync({ widgetId: item.i, patch });
+  }
 
   async function handleDeleted(): Promise<void> {
     await queryClient.invalidateQueries({ queryKey: queryKeys.dashboard(id) });
@@ -131,7 +196,29 @@ export function DashboardDetailPage(): ReactElement {
     return <p>No se indicó un dashboard.</p>;
   }
 
-  const error = firstError(detail.error, create.error);
+  const error = firstError(detail.error, create.error, updateLayout.error);
+
+  function handleDragStop(
+    _layout: Layout,
+    _oldItem: LayoutItem | null,
+    newItem: LayoutItem | null,
+  ): void {
+    if (newItem === null) {
+      return;
+    }
+    persistLayout(newItem);
+  }
+
+  function handleResizeStop(
+    _layout: Layout,
+    _oldItem: LayoutItem | null,
+    newItem: LayoutItem | null,
+  ): void {
+    if (newItem === null) {
+      return;
+    }
+    persistLayout(newItem);
+  }
 
   return (
     <section className="mt-8 space-y-6">
@@ -211,16 +298,30 @@ export function DashboardDetailPage(): ReactElement {
       {detail.data === undefined ? null : detail.data.widgets.length === 0 ? (
         <p>Este dashboard todavía no tiene widgets.</p>
       ) : (
-        <div className="space-y-4">
-          {detail.data.widgets.map((widget) => (
-            <WidgetCard
-              canWrite={canWrite}
-              dashboardId={id}
-              key={widget.id}
-              onDeleted={() => void handleDeleted()}
-              widget={widget}
-            />
-          ))}
+        <div className="space-y-4" data-testid="dashboard-grid">
+          <ResponsiveGridLayout
+            breakpoints={{ lg: 1200, md: 996, sm: 768, xs: 480, xxs: 0 }}
+            cols={{ lg: gridColumns, md: 8, sm: 6, xs: 4, xxs: 2 }}
+            rowHeight={rowHeight}
+            layouts={layouts}
+            isDraggable={canWrite}
+            isResizable={canWrite}
+            draggableCancel="button,input,textarea"
+            resizeHandles={["se"]}
+            onDragStop={handleDragStop}
+            onResizeStop={handleResizeStop}
+          >
+            {detail.data.widgets.map((widget) => (
+              <div key={widget.id}>
+                <WidgetCard
+                  canWrite={canWrite}
+                  dashboardId={id}
+                  onDeleted={() => void handleDeleted()}
+                  widget={widget}
+                />
+              </div>
+            ))}
+          </ResponsiveGridLayout>
         </div>
       )}
     </section>

@@ -8,7 +8,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@/shared/components/SqlEditor", () => ({
+vi.mock("@/shared/ui/SqlEditor", () => ({
   SqlEditor: ({ value, onChange }: { value: string; onChange: (value: string) => void }) => (
     <textarea aria-label="SQL" value={value} onChange={(event) => onChange(event.target.value)} />
   ),
@@ -26,6 +26,8 @@ const dashboard: DashboardRead = {
   title: "Panel de ventas",
   description: "Métricas comerciales",
   layout: {},
+  grid_columns: 12,
+  row_height: 80,
   owner_id: user.id,
   created_at: "2026-11-28T10:00:00Z",
   updated_at: "2026-11-28T10:00:00Z",

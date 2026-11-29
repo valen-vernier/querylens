@@ -1,5 +1,5 @@
-import { ResultChart } from "@/shared/components/ResultChart";
-import { ResultTable } from "@/shared/components/ResultTable";
+import { ResultChart } from "@/shared/ui/ResultChart";
+import { ResultTable } from "@/shared/ui/ResultTable";
 import type { ExecutionResult } from "@/types/api";
 import type { ReactElement } from "react";
 

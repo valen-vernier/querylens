@@ -8,7 +8,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@/shared/components/SqlEditor", () => ({
+vi.mock("@/shared/ui/SqlEditor", () => ({
   SqlEditor: ({ value, onChange }: { value: string; onChange: (value: string) => void }) => (
     <textarea aria-label="SQL" value={value} onChange={(event) => onChange(event.target.value)} />
   ),
@@ -27,7 +27,10 @@ const widget: WidgetRead = {
   widget_type: "bar",
   sql: "SELECT status, count(*) AS total FROM demo.orders GROUP BY status LIMIT 100",
   config: {},
+  axes: {},
   position: 0,
+  width: 6,
+  height: 4,
   dashboard_id: "4b7c0a1e-0000-4000-8000-000000000001",
   created_at: "2026-11-28T10:00:00Z",
 };
@@ -37,6 +40,8 @@ const detail: DashboardDetail = {
   title: "Panel de ventas",
   description: null,
   layout: {},
+  grid_columns: 12,
+  row_height: 80,
   owner_id: user.id,
   created_at: "2026-11-28T10:00:00Z",
   updated_at: "2026-11-28T10:00:00Z",

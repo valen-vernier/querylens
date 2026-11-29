@@ -1,4 +1,4 @@
-import { useAuth } from "@/shared/auth";
+import { useAuth } from "@/shared/hooks/useAuth";
 import type { UserRole } from "@/types/api";
 import type { ReactElement, ReactNode } from "react";
 import { Navigate } from "react-router";

@@ -1,5 +1,5 @@
 import { ApiError } from "@/shared/api";
-import { useAuth } from "@/shared/auth";
+import { useAuth } from "@/shared/hooks/useAuth";
 import type { FormEvent, ReactElement } from "react";
 import { useState } from "react";
 import { useNavigate } from "react-router";

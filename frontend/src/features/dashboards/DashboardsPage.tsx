@@ -1,7 +1,7 @@
 import { apiFetch, deleteVoid, postJson } from "@/shared/api";
-import { firstError } from "@/shared/errors";
-import { queryKeys } from "@/shared/queryKeys";
-import { useAuth } from "@/shared/auth";
+import { firstError } from "@/shared/utils/errors";
+import { queryKeys } from "@/shared/utils/queryKeys";
+import { useAuth } from "@/shared/hooks/useAuth";
 import type { DashboardRead } from "@/types/api";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { FormEvent, ReactElement } from "react";
@@ -26,6 +26,8 @@ export function DashboardsPage(): ReactElement {
         title,
         description: description.trim().length === 0 ? null : description,
         layout: {},
+        grid_columns: 12,
+        row_height: 80,
       }),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["dashboards"] });

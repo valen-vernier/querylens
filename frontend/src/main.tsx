@@ -1,4 +1,4 @@
-import { AuthProvider } from "@/shared/auth";
+import { AuthProvider } from "@/shared/hooks/useAuth";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { StrictMode } from "react";
 import type { ReactElement } from "react";

@@ -2,6 +2,7 @@ import type { TokenResponse } from "@/types/api";
 
 const ACCESS_TOKEN_KEY = "querylens.access_token";
 const REFRESH_TOKEN_KEY = "querylens.refresh_token";
+export const UNAUTHORIZED_EVENT = "querylens:unauthorized";
 const configuredBaseUrl = import.meta.env.VITE_API_URL;
 export const API_BASE_URL =
   typeof configuredBaseUrl === "string" && configuredBaseUrl.trim().length > 0
@@ -52,7 +53,15 @@ export function getAccessToken(): string | null {
   return localStorage.getItem(ACCESS_TOKEN_KEY);
 }
 
-export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
+export function getRefreshToken(): string | null {
+  return localStorage.getItem(REFRESH_TOKEN_KEY);
+}
+
+function notifyUnauthorized(): void {
+  window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
+}
+
+async function request<T>(path: string, init: RequestInit): Promise<T> {
   const headers = new Headers(init.headers);
   if (init.body !== undefined) {
     headers.set("Content-Type", "application/json");
@@ -68,6 +77,61 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
     throw toApiError(response.status, payload);
   }
   return payload as T;
+}
+
+function canRefresh(path: string): boolean {
+  return (
+    path !== "/auth/login" &&
+    path !== "/auth/refresh" &&
+    getAccessToken() !== null &&
+    getRefreshToken() !== null
+  );
+}
+
+export async function refreshAccessToken(): Promise<boolean> {
+  const refreshToken = getRefreshToken();
+  if (refreshToken === null) {
+    return false;
+  }
+  try {
+    const response = await fetch(`${API_BASE_URL}/auth/refresh`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ refresh_token: refreshToken }),
+    });
+    const payload = await readJson(response);
+    if (
+      !response.ok ||
+      !isRecord(payload) ||
+      typeof payload.access_token !== "string" ||
+      typeof payload.refresh_token !== "string"
+    ) {
+      throw toApiError(response.status, payload);
+    }
+    saveTokens({
+      access_token: payload.access_token,
+      refresh_token: payload.refresh_token,
+      token_type: typeof payload.token_type === "string" ? payload.token_type : "bearer",
+    });
+    return true;
+  } catch {
+    clearTokens();
+    notifyUnauthorized();
+    return false;
+  }
+}
+
+export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
+  try {
+    return await request<T>(path, init);
+  } catch (error: unknown) {
+    if (error instanceof ApiError && error.status === 401 && canRefresh(path)) {
+      if (await refreshAccessToken()) {
+        return await request<T>(path, init);
+      }
+    }
+    throw error;
+  }
 }
 
 export async function postJson<T>(path: string, body: Record<string, unknown>): Promise<T> {

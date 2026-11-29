@@ -1,4 +1,4 @@
-import { toChartLabel, toChartNumber } from "@/shared/format";
+import { toChartLabel, toChartNumber } from "@/shared/utils/format";
 import type { ExecutionResult } from "@/types/api";
 import type { ReactElement } from "react";
 import {

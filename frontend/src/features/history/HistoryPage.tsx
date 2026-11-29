@@ -1,6 +1,6 @@
-import { describeError } from "@/shared/errors";
+import { describeError } from "@/shared/utils/errors";
 import { apiFetch } from "@/shared/api";
-import { queryKeys } from "@/shared/queryKeys";
+import { queryKeys } from "@/shared/utils/queryKeys";
 import type { HistoryList } from "@/types/api";
 import { useQuery } from "@tanstack/react-query";
 import type { ReactElement } from "react";

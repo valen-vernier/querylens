@@ -1,4 +1,4 @@
-import { ResultChart } from "@/shared/components/ResultChart";
+import { ResultChart } from "@/shared/ui/ResultChart";
 import type { ExecutionResult } from "@/types/api";
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";

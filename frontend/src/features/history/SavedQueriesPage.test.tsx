@@ -1,11 +1,11 @@
-import { SavedQueriesPage } from "@/features/queries/SavedQueriesPage";
+import { SavedQueriesPage } from "@/features/history/SavedQueriesPage";
 import type { SavedQueryList, SavedQueryRead, SqlExecuteResponse } from "@/types/api";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@/shared/components/SqlEditor", () => ({
+vi.mock("@/shared/ui/SqlEditor", () => ({
   SqlEditor: ({ value, onChange }: { value: string; onChange: (value: string) => void }) => (
     <textarea aria-label="SQL" value={value} onChange={(event) => onChange(event.target.value)} />
   ),
@@ -16,6 +16,9 @@ const saved: SavedQueryRead = {
   name: "Ventas por estado",
   description: "Agrupa pedidos por estado",
   sql: "SELECT status, count(*) AS total FROM demo.orders GROUP BY status LIMIT 100",
+  question: "¿Cuántos pedidos hay por estado?",
+  tags: ["ventas"],
+  visibility: "private",
   user_id: "8b7c0a1e-0000-4000-8000-000000000001",
   created_at: "2026-11-28T10:00:00Z",
   updated_at: "2026-11-28T10:00:00Z",
