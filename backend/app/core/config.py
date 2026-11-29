@@ -41,12 +41,15 @@ class Settings(BaseSettings):
     max_query_limit: int = Field(default=1000, gt=0)
     statement_timeout_seconds: int = Field(default=5, gt=0)
     ask_rate_limit_per_minute: int = Field(default=10, gt=0)
+    widget_timeout_seconds: float = Field(default=5.0, gt=0, le=60)
+    dashboard_cache_ttl_seconds: int = Field(default=60, gt=0, le=3600)
 
     cors_origins: list[str] = Field(
         default_factory=lambda: ["http://localhost:5173", "http://127.0.0.1:5173"]
     )
     seed_orders: int = Field(default=100_000, gt=0)
     seed_random_seed: int = 20260101
+    seed_demo_password: SecretStr = SecretStr("QueryLens123!")
 
     @model_validator(mode="after")
     def validate_production_settings(self) -> Self:

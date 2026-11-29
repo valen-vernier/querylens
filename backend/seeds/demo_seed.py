@@ -10,6 +10,8 @@ from decimal import ROUND_HALF_UP, Decimal
 
 from app.core.config import Settings, get_settings
 from app.core.event_loop import use_selector_event_loop
+from app.db.models import Role, User
+from app.modules.auth.passwords import hash_password
 from faker import Faker
 from sqlalchemy import (
     BigInteger,
@@ -28,6 +30,7 @@ from sqlalchemy import (
     update,
 )
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlmodel import col, select
 
 metadata = MetaData(schema="demo")
 
@@ -111,6 +114,11 @@ CATEGORY_NAMES = (
 ORDER_STATUSES = ("pending", "paid", "shipped", "completed", "cancelled")
 PAYMENT_METHODS = ("card", "bank_transfer", "cash", "wallet")
 CARRIERS = ("DHL", "FedEx", "UPS", "Correos")
+DEMO_USERS = (
+    ("viewer@querylens.test", "viewer"),
+    ("analyst@querylens.test", "analyst"),
+    ("admin@querylens.test", "admin"),
+)
 INSERT_BATCH = 2000
 MONEY = Decimal("0.01")
 CUSTOMER_START_DATE = datetime(2022, 1, 1, tzinfo=UTC)
@@ -301,6 +309,33 @@ async def refresh_views(session: AsyncSession) -> None:
     await session.commit()
 
 
+async def seed_demo_users(session: AsyncSession, password: str) -> list[str]:
+    """Crea o actualiza los usuarios demo con un rol por cada perfil."""
+    roles: dict[str, Role] = {}
+    for name in ("viewer", "analyst", "admin"):
+        result = await session.execute(select(Role).where(col(Role.name) == name))
+        role = result.scalars().one_or_none()
+        if role is None:
+            role = Role(name=name)
+            session.add(role)
+            await session.flush()
+        roles[name] = role
+
+    hashed_password = hash_password(password)
+    for email, role_name in DEMO_USERS:
+        result = await session.execute(select(User).where(col(User.email) == email))
+        user = result.scalars().one_or_none()
+        if user is None:
+            user = User(email=email, hashed_password=hashed_password, roles=[roles[role_name]])
+            session.add(user)
+        else:
+            user.hashed_password = hashed_password
+            user.is_active = True
+            user.roles = [roles[role_name]]
+    await session.commit()
+    return [email for email, _role_name in DEMO_USERS]
+
+
 async def run_seed(settings: Settings, orders: int, reset: bool, seed: int | None) -> int:
     """Ejecuta la carga completa y devuelve la cantidad de órdenes creadas."""
     from app.db.session import create_engine
@@ -321,6 +356,7 @@ async def run_seed(settings: Settings, orders: int, reset: bool, seed: int | Non
             customer_ids = await seed_customers(session, fake, 1000)
             catalog = await seed_products(session, fake, category_ids, 200)
             created = await seed_orders(session, fake, effective, customer_ids, catalog)
+            await seed_demo_users(session, effective.seed_demo_password.get_secret_value())
             await refresh_views(session)
             return created
     finally:
@@ -339,8 +375,12 @@ def parse_args() -> argparse.Namespace:
 async def main() -> None:
     """Punto de entrada del cargador de datos."""
     args = parse_args()
-    created = await run_seed(get_settings(), args.orders, args.reset, args.seed)
+    settings = get_settings()
+    created = await run_seed(settings, args.orders, args.reset, args.seed)
+    emails = ", ".join(email for email, _role in DEMO_USERS)
     print(f"Seed completado: {created} órdenes generadas")
+    print(f"Usuarios demo actualizados: {emails}")
+    print("Contraseña demo: valor de SEED_DEMO_PASSWORD")
 
 
 if __name__ == "__main__":
