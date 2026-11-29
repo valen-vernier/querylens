@@ -1,5 +1,5 @@
 import { apiFetch, clearTokens, getAccessToken, saveTokens } from "@/shared/api";
-import type { TokenResponse, UserRead } from "@/types/api";
+import type { TokenResponse, UserRead, UserRole } from "@/types/api";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import type { ReactElement, ReactNode } from "react";
 
@@ -10,6 +10,7 @@ interface AuthContextValue {
   login: (email: string, password: string) => Promise<void>;
   logout: () => void;
   refresh: () => Promise<void>;
+  hasRole: (role: UserRole) => boolean;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -54,6 +55,11 @@ export function AuthProvider({ children }: { children: ReactNode }): ReactElemen
     setUser(null);
   }, []);
 
+  const hasRole = useCallback(
+    (role: UserRole): boolean => user?.roles.includes(role) ?? false,
+    [user],
+  );
+
   const value = useMemo<AuthContextValue>(
     () => ({
       user,
@@ -62,8 +68,9 @@ export function AuthProvider({ children }: { children: ReactNode }): ReactElemen
       login,
       logout,
       refresh,
+      hasRole,
     }),
-    [isLoading, login, logout, refresh, user],
+    [hasRole, isLoading, login, logout, refresh, user],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

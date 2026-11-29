@@ -3,7 +3,7 @@ import type { TokenResponse } from "@/types/api";
 const ACCESS_TOKEN_KEY = "querylens.access_token";
 const REFRESH_TOKEN_KEY = "querylens.refresh_token";
 const configuredBaseUrl = import.meta.env.VITE_API_URL;
-const API_BASE_URL =
+export const API_BASE_URL =
   typeof configuredBaseUrl === "string" && configuredBaseUrl.trim().length > 0
     ? configuredBaseUrl.replace(/\/$/, "")
     : "http://localhost:8000";
@@ -68,4 +68,16 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
     throw toApiError(response.status, payload);
   }
   return payload as T;
+}
+
+export async function postJson<T>(path: string, body: Record<string, unknown>): Promise<T> {
+  return await apiFetch<T>(path, { method: "POST", body: JSON.stringify(body) });
+}
+
+export async function patchJson<T>(path: string, body: Record<string, unknown>): Promise<T> {
+  return await apiFetch<T>(path, { method: "PATCH", body: JSON.stringify(body) });
+}
+
+export async function deleteVoid(path: string): Promise<void> {
+  await apiFetch<void>(path, { method: "DELETE" });
 }
