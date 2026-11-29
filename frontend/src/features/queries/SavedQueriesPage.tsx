@@ -1,7 +1,7 @@
 import { ResultView } from "@/shared/components/ResultView";
 import { SqlEditor } from "@/shared/components/SqlEditor";
 import { apiFetch, deleteVoid, patchJson, postJson } from "@/shared/api";
-import { describeError } from "@/shared/errors";
+import { firstError } from "@/shared/errors";
 import { queryKeys } from "@/shared/queryKeys";
 import type { SavedQueryList, SavedQueryRead, SqlExecuteResponse } from "@/types/api";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -9,15 +9,6 @@ import type { FormEvent, ReactElement } from "react";
 import { useState } from "react";
 
 const DEFAULT_SQL = "SELECT status, count(*) AS total FROM demo.orders GROUP BY status LIMIT 100";
-
-function firstError(...errors: unknown[]): string | null {
-  for (const error of errors) {
-    if (error !== null && error !== undefined) {
-      return describeError(error);
-    }
-  }
-  return null;
-}
 
 export function SavedQueriesPage(): ReactElement {
   const queryClient = useQueryClient();

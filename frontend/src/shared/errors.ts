@@ -9,3 +9,12 @@ export function describeError(
   }
   return fallback;
 }
+
+export function firstError(...errors: unknown[]): string | null {
+  for (const error of errors) {
+    if (error !== null && error !== undefined) {
+      return describeError(error);
+    }
+  }
+  return null;
+}
