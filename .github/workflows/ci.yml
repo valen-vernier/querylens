@@ -1,0 +1,132 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Configurar uv
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: 0.13.8
+          python-version: "3.12"
+          enable-cache: true
+          cache-dependency-glob: backend/pyproject.toml
+
+      - name: Instalar dependencias
+        run: uv sync --extra dev
+
+      - name: Ruff check
+        run: uv run ruff check .
+
+      - name: Ruff format
+        run: uv run ruff format --check .
+
+      - name: Mypy
+        run: uv run mypy app
+
+      - name: Pruebas y cobertura
+        run: uv run pytest -q --cov=app --cov-report=term
+
+      - name: DDL offline de Alembic
+        run: uv run alembic upgrade head --sql > "$RUNNER_TEMP/querylens-ddl.sql"
+
+      - name: Verificar OpenAPI generado
+        run: uv run python scripts/export_openapi.py
+
+      - name: Comprobar snapshot de OpenAPI
+        run: git diff --exit-code -- ../frontend/src/types/openapi.json
+
+  frontend:
+    name: Frontend
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Configurar Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 20.20.2
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      - name: Verificar tipos generados
+        run: |
+          npm run generate:api
+          git diff --exit-code -- src/types/api.generated.ts
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Pruebas
+        run: npm run test
+
+      - name: Format
+        run: npm run format:check
+
+      - name: Build
+        run: npm run build
+
+  hooks:
+    name: Pre-commit
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Configurar uv
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: 0.13.8
+          python-version: "3.12"
+          enable-cache: true
+          cache-dependency-glob: backend/pyproject.toml
+
+      - name: Configurar Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 20.20.2
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Instalar dependencias backend
+        run: uv sync --extra dev
+
+      - name: Instalar dependencias frontend
+        run: npm ci
+        working-directory: frontend
+
+      - name: Ejecutar hooks
+        run: uv run pre-commit run --all-files
