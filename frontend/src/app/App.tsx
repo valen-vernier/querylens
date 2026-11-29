@@ -1,22 +1,19 @@
+import { RequireAuth } from "@/app/RequireAuth";
 import { AskPage } from "@/features/ask/AskPage";
+import { AskWebSocketPage } from "@/features/ask/AskWebSocketPage";
 import { LoginPage } from "@/features/auth/LoginPage";
+import { DashboardDetailPage } from "@/features/dashboards/DashboardDetailPage";
+import { DashboardsPage } from "@/features/dashboards/DashboardsPage";
+import { HistoryPage } from "@/features/history/HistoryPage";
+import { SavedQueriesPage } from "@/features/queries/SavedQueriesPage";
+import { SqlPage } from "@/features/sql/SqlPage";
 import { useAuth } from "@/shared/auth";
-import type { ReactElement, ReactNode } from "react";
-import { Link, Navigate, Route, Routes } from "react-router";
-
-function RequireAuth({ children }: { children: ReactNode }): ReactElement {
-  const { isAuthenticated, isLoading } = useAuth();
-  if (isLoading) {
-    return <p>Cargando sesión…</p>;
-  }
-  if (!isAuthenticated) {
-    return <Navigate to="/login" replace />;
-  }
-  return <>{children}</>;
-}
+import type { ReactElement } from "react";
+import { Link, Route, Routes } from "react-router";
 
 export function App(): ReactElement {
-  const { user, logout } = useAuth();
+  const { user, logout, hasRole } = useAuth();
+  const canWrite = hasRole("analyst") || hasRole("admin");
 
   return (
     <main className="min-h-screen bg-slate-50 p-8 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
@@ -32,9 +29,18 @@ export function App(): ReactElement {
         )}
       </div>
       <p className="mt-2">Análisis de datos con lenguaje natural.</p>
-      <nav className="mt-6 flex gap-4 underline">
+      <nav className="mt-6 flex flex-wrap gap-4 underline">
         <Link to="/">Inicio</Link>
         <Link to="/ask">Consultar</Link>
+        {user === null ? null : (
+          <>
+            <Link to="/ask/ws">Consultar en vivo</Link>
+            <Link to="/history">Historial</Link>
+            <Link to="/queries">Consultas guardadas</Link>
+            <Link to="/dashboards">Dashboards</Link>
+            {canWrite ? <Link to="/sql">SQL manual</Link> : null}
+          </>
+        )}
         {user === null ? <Link to="/login">Iniciar sesión</Link> : null}
       </nav>
       <Routes>
@@ -54,6 +60,54 @@ export function App(): ReactElement {
           element={
             <RequireAuth>
               <AskPage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/ask/ws"
+          element={
+            <RequireAuth>
+              <AskWebSocketPage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/history"
+          element={
+            <RequireAuth>
+              <HistoryPage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/queries"
+          element={
+            <RequireAuth>
+              <SavedQueriesPage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/dashboards"
+          element={
+            <RequireAuth>
+              <DashboardsPage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/dashboards/:dashboardId"
+          element={
+            <RequireAuth>
+              <DashboardDetailPage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/sql"
+          element={
+            <RequireAuth roles={["analyst", "admin"]}>
+              <SqlPage />
             </RequireAuth>
           }
         />
