@@ -10,6 +10,7 @@ from app.core.errors import AppError, ErrorCode
 from app.db.models import Role, User
 from app.modules.ask.schemas import AskRequest, AskResponse
 from app.modules.execution.schemas import ChartSuggestion
+from app.modules.jobs.manager import job_store
 from app.ws import router as ws_router
 from app.ws.schemas import ResultMessage
 
@@ -97,9 +98,11 @@ async def test_websocket_streams_statuses_and_result(monkeypatch: pytest.MonkeyP
         "status",
         "status",
         "status",
+        "status",
         "result",
     ]
-    assert websocket.sent[0]["status"] == "generating_sql"
+    assert websocket.sent[0]["status"] == "received"
+    assert websocket.sent[1]["status"] == "generating_sql"
     assert websocket.sent[-1]["data"]["chart"]["kind"] == "metric"
     assert websocket.closed is True
 
@@ -138,3 +141,41 @@ async def test_websocket_rejects_invalid_payload(monkeypatch: pytest.MonkeyPatch
 
     assert websocket.sent[0]["error"]["code"] == "validation_error"
     assert websocket.closed is True
+
+
+async def test_websocket_replays_job_events(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Una suscripción por job_id reproduce la secuencia completa del trabajo."""
+    job_store.clear()
+    job_id = job_store.create()
+    for state in ("generating_sql", "validating", "executing"):
+        await job_store.status(job_id, state)
+    await job_store.complete(job_id, result_message().data)
+    websocket = FakeWebSocket([{"job_id": str(job_id)}])
+
+    async def authenticate(_websocket: FakeWebSocket, _settings: Settings) -> User:
+        return fake_user()
+
+    monkeypatch.setattr(ws_router, "authenticate_socket", authenticate)
+    monkeypatch.setattr(ws_router, "get_settings", lambda: settings)
+
+    try:
+        await ws_router.ask_socket(websocket)  # type: ignore[arg-type]
+
+        assert [message["type"] for message in websocket.sent] == [
+            "status",
+            "status",
+            "status",
+            "status",
+            "status",
+            "result",
+        ]
+        assert [message.get("status") for message in websocket.sent[:5]] == [
+            "received",
+            "generating_sql",
+            "validating",
+            "executing",
+            "done",
+        ]
+        assert websocket.closed is True
+    finally:
+        job_store.clear()
