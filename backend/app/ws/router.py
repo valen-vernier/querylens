@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from typing import cast
 from uuid import UUID
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect, status
@@ -17,6 +18,7 @@ from app.modules.ask.schemas import AskRequest
 from app.modules.ask.service import AskService, ProgressCallback
 from app.modules.auth.repository import AuthRepository
 from app.modules.auth.tokens import decode_token
+from app.modules.jobs.manager import job_store
 from app.ws.schemas import ErrorMessage, ResultMessage, StatusMessage
 
 router = APIRouter()
@@ -68,16 +70,34 @@ async def run_stream(
 
 @router.websocket("/ws/ask")
 async def ask_socket(websocket: WebSocket) -> None:
-    """Atiende preguntas por WebSocket enviando estados y resultado final."""
+    """Atiende preguntas o suscripciones a trabajos por WebSocket."""
     settings = get_settings()
     await websocket.accept()
     try:
         user = await authenticate_socket(websocket, settings)
-        request = AskRequest.model_validate(await websocket.receive_json())
+        payload = cast(dict[str, object], await websocket.receive_json())
+
+        job_id_value = payload.get("job_id")
+        if isinstance(job_id_value, str):
+            try:
+                job_id = UUID(job_id_value)
+            except ValueError as exc:
+                raise AppError(
+                    ErrorCode.VALIDATION_ERROR,
+                    "El identificador del trabajo no es válido",
+                    details={"job_id": job_id_value},
+                ) from exc
+            async for event in job_store.stream(job_id):
+                await websocket.send_json(event)
+            await websocket.close()
+            return
+
+        request = AskRequest.model_validate(payload)
 
         async def progress(state: str) -> None:
             await websocket.send_json(StatusMessage(status=state).model_dump())
 
+        await progress("received")
         message = await run_stream(settings, user.id, request, progress)
         await websocket.send_json(message.model_dump(mode="json"))
         await websocket.close()

@@ -7,6 +7,7 @@ import pytest
 from app.core.config import Settings
 from app.core.errors import AppError
 from app.core.llm import AnthropicProvider, MockProvider, get_llm_provider
+from app.core.prompt_builder import build_prompt
 
 
 class FakeResponse:
@@ -66,6 +67,7 @@ async def test_anthropic_provider_extracts_sql_from_text_blocks() -> None:
     assert client.url == "/v1/messages"
     assert client.headers["x-api-key"] == "test-key"
     assert client.headers["anthropic-version"] == "2023-06-01"
+    assert client.payload["system"] == build_prompt("dame un número", "demo")
 
 
 async def test_anthropic_provider_rejects_invalid_payload() -> None:

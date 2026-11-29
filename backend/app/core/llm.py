@@ -8,12 +8,8 @@ import httpx
 
 from app.core.config import Settings
 from app.core.errors import AppError, ErrorCode
-
-SYSTEM_PROMPT = (
-    "Genera una única consulta SELECT para PostgreSQL sobre el esquema `demo`. "
-    "Devuelve solo SQL, sin explicaciones, sin markdown y sin terminador de sentencia. "
-    "No generes INSERT, UPDATE, DELETE, DDL, funciones de sistema ni acceso a otros esquemas."
-)
+from app.core.prompt_builder import SYSTEM_PROMPT as SYSTEM_PROMPT
+from app.core.prompt_builder import build_prompt
 
 
 class LLMProvider(Protocol):
@@ -52,7 +48,7 @@ class AnthropicProvider:
         payload: dict[str, object] = {
             "model": self.model,
             "max_tokens": 512,
-            "system": f"{SYSTEM_PROMPT}\nEsquema disponible: {schema_hint}",
+            "system": build_prompt(question, schema_hint),
             "messages": [{"role": "user", "content": question}],
         }
         headers = {
