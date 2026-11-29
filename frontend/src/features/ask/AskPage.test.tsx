@@ -14,6 +14,8 @@ const response: AskResponse = {
   rows: [{ answer: 1 }],
   row_count: 1,
   duration_ms: 4,
+  chart: { kind: "table", x: null, y: null },
+  explain: null,
 };
 
 describe("AskPage", () => {
